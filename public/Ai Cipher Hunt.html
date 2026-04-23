@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Cipher Hunt - Canvas Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Noto Kufi Arabic', 'Inter', 'sans-serif'] },
+                    colors: { 'glass': 'rgba(255, 255, 255, 0.90)', 'glass-dark': 'rgba(15, 23, 42, 0.95)', 'primary-orange': '#e66d15', },
+                    animation: { 'bounce-slow': 'bounce 3s infinite' }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Kufi+Arabic:wght@400;700&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Noto Kufi Arabic', 'Inter', 'sans-serif';
+            background-color: #0f172a;
+            color: #1e293b;
+            height: 100dvh;
+        }
+
+        #game-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+
+        #ui-layer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            overflow-y: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .game-card {
+            background: var(--glass);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 24px;
+            padding: 25px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+            transition: all 0.4s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .game-card.dark {
+            background: var(--glass-dark);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .fade-enter {
+            animation: fadeIn 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.95) translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        .hidden-d {
+            display: none !important;
+        }
+
+        .mission-card {
+            border: 2px solid transparent;
+            transition: all 0.3s;
+        }
+
+        .mission-card:hover {
+            transform: translateY(-3px);
+        }
+
+        .mission-card.selected {
+            border-color: #e66d15;
+            background-color: rgba(230, 109, 21, 0.1);
+            box-shadow: 0 0 15px rgba(230, 109, 21, 0.2);
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #e66d15;
+            border-radius: 10px;
+        }
+
+        /* تنسيق الزر السري */
+        .secret-admin-btn {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.1);
+            font-size: 1.5rem;
+            z-index: 9999;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .secret-admin-btn:hover {
+            color: rgba(230, 109, 21, 0.8);
+            transform: scale(1.2);
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- الزر السري للدخول للأدمن -->
+    <button onclick="window.game.adminLogin()" class="secret-admin-btn" title="Admin Access">
+        <i class="fas fa-user-secret"></i>
+    </button>
+
+    <div id="ui-layer">
+        <div id="loading-screen" class="game-card flex flex-col items-center text-center">
+            <div class="w-12 h-12 border-4 border-primary-orange border-t-transparent rounded-full animate-spin mb-4">
+            </div>
+            <h2 class="text-xl font-bold text-slate-800">جاري الاتصال بغرفة التحكم...</h2>
+        </div>
+        <div id="main-game-container" class="game-card hidden-d fade-enter">
+            <div class="text-center mb-6 border-b border-slate-200 pb-4">
+                <h1 class="text-3xl font-black text-slate-800 tracking-tighter mb-1">AI Cipher Hunt</h1>
+                <div class="flex justify-center gap-4 text-sm font-bold text-slate-500">
+                    <span id="ui-score" class="bg-white px-3 py-1 rounded-full shadow-sm"><i
+                            class="fas fa-star text-yellow-500"></i> <span id="val-score">0</span></span>
+                    <span id="ui-level-indicator" class="hidden-d bg-white px-3 py-1 rounded-full shadow-sm"><i
+                            class="fas fa-layer-group text-blue-500"></i> مستوى <span id="val-level">1</span></span>
+                </div>
+            </div>
+            <div id="view-start" class="space-y-5">
+                <div id="resume-btn-area"
+                    class="hidden-d bg-green-50 p-3 rounded-xl border border-green-200 text-center animate-pulse">
+                    <p class="text-green-800 text-sm font-bold mb-2">لديك لعبة غير مكتملة!</p>
+                    <button onclick="window.game.resume()"
+                        class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded-lg shadow transition">استكمال
+                        اللعب <i class="fas fa-play mr-1"></i></button>
+                </div>
+
+                <!-- Mission Selection -->
+                <div id="mission-selector-container">
+                    <label class="block text-sm font-bold text-slate-600 mb-2">اختر المسار:</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div onclick="window.game.selectMission('mission_sam')" id="m-mission_sam"
+                            class="mission-card bg-white p-3 rounded-xl shadow-sm cursor-pointer text-center selected">
+                            <div
+                                class="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-2 text-orange-600">
+                                <i class="fas fa-robot text-2xl"></i></div>
+                            <div class="font-bold text-sm">سام ألتمان</div>
+                        </div>
+                        <div onclick="window.game.selectMission('mission_turing')" id="m-mission_turing"
+                            class="mission-card bg-white p-3 rounded-xl shadow-sm cursor-pointer text-center">
+                            <div
+                                class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-2 text-blue-600">
+                                <i class="fas fa-code text-2xl"></i></div>
+                            <div class="font-bold text-sm">آلان تورينج</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Forced Mission Display -->
+                <div id="forced-mission-display"
+                    class="hidden-d text-center bg-slate-100 p-4 rounded-xl border-2 border-slate-300 border-dashed">
+                    <p class="text-slate-500 text-sm font-bold mb-2">المهمة الحالية (محددة من المسؤول):</p>
+                    <h3 id="forced-mission-name" class="text-xl font-black text-slate-800">...</h3>
+                </div>
+
+                <div class="space-y-3">
+                    <input type="text" id="inp-name" placeholder="الاسم الكامل"
+                        class="w-full p-3 bg-white/80 border border-slate-200 rounded-xl focus:border-primary-orange focus:ring-2 focus:ring-orange-200 outline-none transition text-right">
+                    <input type="text" id="inp-username" placeholder="اسم المستخدم"
+                        class="w-full p-3 bg-white/80 border border-slate-200 rounded-xl focus:border-primary-orange focus:ring-2 focus:ring-orange-200 outline-none transition text-right">
+                </div>
+                <button onclick="window.game.start()"
+                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl shadow-lg transform transition hover:scale-[1.02] active:scale-95">بدء
+                    التحدي <i class="fas fa-rocket mr-2"></i></button>
+            </div>
+            <div id="view-level" class="hidden-d">
+                <div
+                    class="flex justify-between items-center mb-4 bg-slate-100/80 p-3 rounded-xl border border-slate-200">
+                    <div class="flex items-center gap-2"><i
+                            class="far fa-clock text-primary-orange animate-bounce-slow"></i><span
+                            class="text-xs font-bold text-slate-500 uppercase tracking-wider">الوقت المتبقي</span></div>
+                    <div class="text-primary-orange font-black font-mono text-xl tracking-widest" id="txt-timer">00:00
+                    </div>
+                </div>
+                <div
+                    class="bg-white/60 p-4 rounded-xl shadow-inner mb-4 border border-white relative overflow-hidden min-h-[150px] flex flex-col justify-center">
+                    <div id="level-content-text"
+                        class="text-lg font-bold text-slate-800 text-center dir-ltr leading-relaxed mb-2"></div>
+                    <img id="level-content-img" class="w-full rounded-lg shadow-sm hidden-d object-cover max-h-60 mb-2"
+                        alt="Clue">
+                    <div id="level-content-html"
+                        class="text-left dir-ltr text-slate-700 font-mono text-sm hidden-d bg-slate-50 p-3 rounded border border-slate-200">
+                    </div>
+                </div>
+                <div class="flex flex-col gap-3">
+                    <input type="text" id="inp-answer" placeholder="أدخل الإجابة هنا..."
+                        class="w-full p-3.5 border-2 border-slate-200 rounded-xl text-center font-bold text-lg focus:border-primary-orange outline-none bg-white/90">
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="window.game.check()"
+                            class="col-span-2 bg-primary-orange hover:bg-orange-700 text-white font-bold py-3 rounded-xl shadow-md transition active:scale-95">تحقق
+                            <i class="fas fa-check"></i></button>
+                        <button onclick="window.game.skip()"
+                            class="col-span-1 bg-slate-400 hover:bg-slate-500 text-white font-bold py-3 rounded-xl transition active:scale-95">تخطي</button>
+                    </div>
+                </div>
+                <div id="msg-box"
+                    class="mt-3 text-center font-bold text-sm p-2 rounded-lg hidden-d transition-all duration-300">
+                </div>
+            </div>
+            <div id="view-win" class="hidden-d text-center">
+                <div class="w-32 h-32 mx-auto mb-4 relative group">
+                    <div class="absolute inset-0 bg-primary-orange rounded-full animate-ping opacity-20"></div><img
+                        id="img-reveal"
+                        class="w-full h-full object-cover rounded-full border-4 border-primary-orange shadow-2xl relative z-10 transition transform group-hover:scale-105"
+                        src="">
+                </div>
+                <h2 class="text-4xl font-black text-slate-800 mb-2 tracking-tight" id="txt-reveal-name"></h2>
+                <p class="text-slate-500 mb-8 font-medium">تم كشف الهوية بنجاح! 🎉</p>
+                <button onclick="window.game.showScoreboard()"
+                    class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3.5 rounded-xl shadow-lg transition transform hover:-translate-y-1">عرض
+                    قائمة المتصدرين <i class="fas fa-trophy mr-2"></i></button>
+            </div>
+            <div id="view-over" class="hidden-d text-center">
+                <div class="w-24 h-24 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4"><i
+                        class="fas fa-hourglass-end text-4xl text-red-500"></i></div>
+                <h2 class="text-3xl font-bold text-slate-800 mb-2">انتهى الوقت!</h2>
+                <div
+                    class="text-3xl font-black text-slate-800 bg-slate-100 p-4 rounded-xl mb-6 border border-slate-200">
+                    <span class="text-sm text-slate-400 block mb-1 font-medium">مجموع النقاط</span><span
+                        id="score-final">0</span></div>
+                <button onclick="window.game.showScoreboard()"
+                    class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3.5 rounded-xl shadow-lg transition">عرض
+                    النتائج</button>
+            </div>
+        </div>
+        <div id="scoreboard-container" class="game-card dark hidden-d fade-enter flex flex-col h-[80vh]">
+            <div class="flex justify-between items-center mb-6 border-b border-slate-600 pb-4">
+                <h2 class="text-2xl font-bold text-primary-orange">لوحة المتنافسين</h2><button
+                    onclick="window.game.reset()" class="text-slate-400 hover:text-white transition"><i
+                        class="fas fa-times text-xl"></i></button>
+            </div>
+            <div class="flex-1 overflow-y-auto pr-2" id="sb-body"></div>
+            <div class="mt-4 pt-4 border-t border-slate-600 text-center"><button onclick="window.game.reset()"
+                    class="text-sm font-bold text-slate-300 hover:text-white transition"><i
+                        class="fas fa-home mr-1"></i> العودة للصفحة الرئيسية</button></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, query, onSnapshot, addDoc, serverTimestamp, doc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const canvas = document.getElementById('game-canvas'), ctx = canvas.getContext('2d');
+        let width, height, nodes = [], time = 0;
+        function resize() { width = canvas.width = window.innerWidth; height = canvas.height = window.innerHeight; initNodes(); }
+        function initNodes() { nodes = []; const count = Math.floor((width * height) / 15000); for (let i = 0; i < count; i++) nodes.push({ x: Math.random() * width, y: Math.random() * height, vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5, size: Math.random() * 2 + 1 }); }
+        function drawBackground() {
+            ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, width, height); ctx.fillStyle = 'rgba(230, 109, 21, 0.3)'; ctx.strokeStyle = 'rgba(230, 109, 21, 0.05)';
+            for (let i = 0; i < nodes.length; i++) { let node = nodes[i]; node.x += node.vx; node.y += node.vy; if (node.x < 0 || node.x > width) node.vx *= -1; if (node.y < 0 || node.y > height) node.vy *= -1; ctx.beginPath(); ctx.arc(node.x, node.y, node.size, 0, Math.PI * 2); ctx.fill(); for (let j = i + 1; j < nodes.length; j++) { let other = nodes[j]; let dist = Math.sqrt(Math.pow(node.x - other.x, 2) + Math.pow(node.y - other.y, 2)); if (dist < 100) { ctx.beginPath(); ctx.moveTo(node.x, node.y); ctx.lineTo(other.x, other.y); ctx.stroke(); } } }
+            if (window.game && window.game.timeLeft > 0 && window.game.isPlaying) drawTimerRing();
+            requestAnimationFrame(drawBackground);
+        }
+        function drawTimerRing() { const pct = window.game.timeLeft / window.game.maxTime, cx = width / 2, cy = height / 2, radius = Math.min(width, height) * 0.45; ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 8; ctx.stroke(); ctx.beginPath(); ctx.arc(cx, cy, radius, -Math.PI / 2, (-Math.PI / 2) + (Math.PI * 2 * pct)); ctx.strokeStyle = pct < 0.2 ? '#ef4444' : '#e66d15'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.stroke(); }
+        window.addEventListener('resize', resize); resize(); drawBackground();
+
+        const MISSIONS = {
+            "mission_sam": { name: "Sam Altman", data: [{ type: 'text', content: "Gpdvt jt b gpsdf nvmujqmjfs po xpsk", hint: "شفرة قيصر (+1)", ans: "FOCUS IS A FORCE MULTIPLIER ON WORK", pts: 10, time: 240 }, { type: 'img', content: "https://i.postimg.cc/28yNzmPC/Whats-App-Image-2025-10-28-at-03-06-32-1fc29a72.jpg", hint: "اسم الشركة؟", ans: "LOCATION BASED SOCIAL APP", pts: 5, time: 120 }, { type: 'img', content: "https://i.postimg.cc/ZKnzTZ1q/Whats-App-Image-2025-10-28-at-03-06-32-b3091846.jpg", hint: "اكسر الرمز", ans: "3841", pts: 15, time: 600 }, { type: 'img', content: "https://i.postimg.cc/FszX9m2S/Whats-App-Image-2025-10-28-at-03-06-32-2c52cb2b.jpg", hint: "انتظر...", ans: null, pts: 0, time: 40 }, { type: 'html', content: `<p class="font-bold">3180 18th Street,</p><p>San Francisco, CA</p>`, hint: "اسم المنظمة؟", ans: "OPEN AI", pts: 5, time: 180 }, { type: 'reveal', content: "https://i.postimg.cc/wTMY6HSv/Whats-App-Image-2025-10-28-at-03-06-32-bb976a41.jpg", hint: "من هو؟", ans: "SAM ALTMAN", pts: 0, time: 999 }] },
+            "mission_turing": { name: "Alan Turing", data: [{ type: 'text', content: "NBDIJOFT DBO UIJOL", hint: "شفرة قيصر (+1)", ans: "MACHINES CAN THINK", pts: 10, time: 240 }, { type: 'img', content: "https://placehold.co/600x400/0f172a/FFF?text=Enigma+Machine", hint: "اسم الآلة؟", ans: "ENIGMA", pts: 5, time: 120 }, { type: 'text', content: "1950", hint: "سنة اختبار تورينج", ans: "1950", pts: 15, time: 600 }, { type: 'text', content: "Wait...", hint: "Loading...", ans: null, pts: 0, time: 40 }, { type: 'html', content: "<p class='font-bold'>Bletchley Park, UK</p>", hint: "المكان؟", ans: "BLETCHLEY PARK", pts: 5, time: 180 }, { type: 'reveal', content: "https://placehold.co/300x300/e66d15/FFF?text=Turing", hint: "من هو؟", ans: "ALAN TURING", pts: 0, time: 999 }] }
+        };
+
+        const CONFIG = {
+            firebase: {
+                apiKey: "AIzaSyDTuocX-lCYRMrgFQLnSzKcpnQnL2sLHs0",
+                authDomain: "ai-cipher-hunt-p2.firebaseapp.com",
+                projectId: "ai-cipher-hunt-p2",
+                storageBucket: "ai-cipher-hunt-p2.firebasestorage.app",
+                messagingSenderId: "539746998922",
+                appId: "1:539746998922:web:579ec59bc94a0a4d9aab73",
+                measurementId: "G-ENP1QLMEKD"
+            }
+        };
+
+        // تعريف APP_ID بشكل ديناميكي لحل مشكلة الصلاحيات
+        const APP_ID = typeof __app_id !== 'undefined' ? __app_id : CONFIG.firebase.projectId;
+
+        class GameEngine {
+            constructor() { this.state = { missionId: 'mission_sam', levelIdx: 0, score: 0, name: '', username: '', isPlaying: false }; this.timer = null; this.timeLeft = 0; this.maxTime = 100; this.db = null; this.userId = null; this.isConfigControlled = false; }
+            async init() {
+                if (CONFIG.firebase.projectId) {
+                    const app = initializeApp(CONFIG.firebase); this.db = getFirestore(app); const auth = getAuth(app); await signInAnonymously(auth);
+                    onAuthStateChanged(auth, (u) => { this.userId = u ? u.uid : 'guest'; this.listenToConfig(); });
+                } else { this.userId = 'offline'; this.onReady(); }
+            }
+            listenToConfig() {
+                // استخدام APP_ID في المسار
+                const configRef = doc(this.db, "artifacts", APP_ID, "public", "data", "game_config", "status");
+                onSnapshot(configRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        const activeId = docSnap.data().active_mission_id;
+                        this.applyConfig(activeId);
+                    } else {
+                        this.applyConfig('SELECTION_MODE');
+                    }
+                    this.onReady();
+                }, (error) => {
+                    console.warn("Config fetch fallback (offline mode):", error);
+                    this.applyConfig('SELECTION_MODE');
+                    this.onReady();
+                });
+            }
+            applyConfig(activeId) {
+                const selector = document.getElementById('mission-selector-container');
+                const forcedDisplay = document.getElementById('forced-mission-display');
+                if (activeId && activeId !== 'SELECTION_MODE' && MISSIONS[activeId]) {
+                    this.isConfigControlled = true;
+                    this.state.missionId = activeId;
+                    selector.classList.add('hidden-d');
+                    forcedDisplay.classList.remove('hidden-d');
+                    document.getElementById('forced-mission-name').innerText = MISSIONS[activeId].name;
+                } else {
+                    this.isConfigControlled = false;
+                    selector.classList.remove('hidden-d');
+                    forcedDisplay.classList.add('hidden-d');
+                }
+            }
+            onReady() {
+                document.getElementById('loading-screen').classList.add('hidden-d'); document.getElementById('main-game-container').classList.remove('hidden-d');
+                const saved = localStorage.getItem('indabax_canvas_v3');
+                if (saved) { try { const parsed = JSON.parse(saved); if (parsed.levelIdx > 0 && parsed.levelIdx < 6) { this.state = parsed; document.getElementById('resume-btn-area').classList.remove('hidden-d'); } } catch (e) { localStorage.removeItem('indabax_canvas_v3'); } }
+            }
+            selectMission(id) {
+                if (this.isConfigControlled) return;
+                this.state.missionId = id; document.querySelectorAll('.mission-card').forEach(el => el.classList.remove('selected')); document.getElementById(`m-${id}`).classList.add('selected');
+            }
+            start() {
+                const name = document.getElementById('inp-name').value.trim(); const user = document.getElementById('inp-username').value.trim();
+                if (!name || !user) return alert('يرجى إدخال البيانات');
+                this.state = { ...this.state, name, username: user, score: 0, levelIdx: 0 }; this.save(); this.renderLevel();
+            }
+            resume() { this.renderLevel(); }
+            save() { localStorage.setItem('indabax_canvas_v3', JSON.stringify(this.state)); }
+
+            adminLogin() {
+                const pass = prompt("🔒 للدخول إلى لوحة التحكم، أدخل الرمز:");
+                if (pass === "INNOVATE") {
+                    window.location.href = "admin.html";
+                } else if (pass !== null) {
+                    alert("❌ رمز الدخول خاطئ!");
+                }
+            }
+
+            renderLevel() {
+                this.state.isPlaying = true; document.getElementById('view-start').classList.add('hidden-d'); document.getElementById('view-level').classList.remove('hidden-d'); document.getElementById('ui-level-indicator').classList.remove('hidden-d');
+                const levelData = MISSIONS[this.state.missionId].data[this.state.levelIdx];
+                document.getElementById('val-score').innerText = this.state.score; document.getElementById('val-level').innerText = this.state.levelIdx + 1;
+                const txtEl = document.getElementById('level-content-text'), imgEl = document.getElementById('level-content-img'), htmlEl = document.getElementById('level-content-html');
+                txtEl.innerText = ""; imgEl.classList.add('hidden-d'); htmlEl.classList.add('hidden-d'); document.getElementById('msg-box').classList.add('hidden-d'); document.getElementById('inp-answer').value = ""; document.getElementById('inp-answer').disabled = false;
+                if (levelData.type === 'text') txtEl.innerText = levelData.content; else if (levelData.type === 'img') { imgEl.src = levelData.content; imgEl.classList.remove('hidden-d'); } else if (levelData.type === 'html') { htmlEl.innerHTML = levelData.content; htmlEl.classList.remove('hidden-d'); } else if (levelData.type === 'reveal') { this.showWin(levelData); return; }
+                if (this.timer) clearInterval(this.timer); this.maxTime = this.timeLeft = levelData.time; this.updateTimerUI();
+                this.timer = setInterval(() => { this.timeLeft--; this.updateTimerUI(); if (this.timeLeft <= 0) { clearInterval(this.timer); if (levelData.ans === null) this.nextLevel(); else this.gameOver(); } }, 1000);
+            }
+            updateTimerUI() { const min = Math.floor(this.timeLeft / 60).toString().padStart(2, '0'), sec = (this.timeLeft % 60).toString().padStart(2, '0'); document.getElementById('txt-timer').innerText = `${min}:${sec}`; }
+            check() {
+                const levelData = MISSIONS[this.state.missionId].data[this.state.levelIdx];
+                if (document.getElementById('inp-answer').value.trim().toUpperCase() === levelData.ans) { this.state.score += levelData.pts; this.showMsg('success', 'إجابة صحيحة!'); confetti({ origin: { y: 0.7 } }); setTimeout(() => this.nextLevel(), 1500); } else this.showMsg('error', 'حاول مرة أخرى');
+            }
+            skip() { this.showMsg('error', 'تم تخطي المستوى'); setTimeout(() => this.nextLevel(), 1000); }
+            nextLevel() { this.state.levelIdx++; this.save(); this.renderLevel(); }
+            showMsg(type, txt) { const box = document.getElementById('msg-box'); box.innerText = txt; box.className = `mt-3 text-center font-bold text-sm p-2 rounded-lg ${type === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`; box.classList.remove('hidden-d'); }
+            showWin(data) {
+                this.state.isPlaying = false; document.getElementById('view-level').classList.add('hidden-d'); document.getElementById('view-win').classList.remove('hidden-d');
+                document.getElementById('img-reveal').src = data.content; document.getElementById('txt-reveal-name').innerText = data.ans;
+                this.uploadScore('WIN'); localStorage.removeItem('indabax_canvas_v3'); confetti({ particleCount: 100, spread: 70 });
+            }
+            gameOver() {
+                this.state.isPlaying = false; document.getElementById('view-level').classList.add('hidden-d'); document.getElementById('view-over').classList.remove('hidden-d');
+                document.getElementById('score-final').innerText = this.state.score; this.uploadScore('TIME_UP'); localStorage.removeItem('indabax_canvas_v3');
+            }
+            async uploadScore(status) {
+                if (!this.db) return;
+                try { await addDoc(collection(this.db, "artifacts", APP_ID, "public", "data", "cipher_scores"), { name: this.state.username, realName: this.state.name, score: this.state.score, mission: MISSIONS[this.state.missionId].name, status, timestamp: serverTimestamp() }); } catch (e) { }
+            }
+            showScoreboard() {
+                document.getElementById('main-game-container').classList.add('hidden-d'); document.getElementById('scoreboard-container').classList.remove('hidden-d');
+                if (!this.db) return;
+                onSnapshot(query(collection(this.db, "artifacts", APP_ID, "public", "data", "cipher_scores")), (snap) => {
+                    const list = []; snap.forEach(d => list.push(d.data())); list.sort((a, b) => b.score - a.score);
+                    const body = document.getElementById('sb-body'); body.innerHTML = "";
+                    list.forEach((p, i) => {
+                        const div = document.createElement('div'); div.className = "flex justify-between items-center p-3 mb-2 bg-white/10 rounded-lg";
+                        div.innerHTML = `<div class="flex items-center gap-3"><span class="font-mono text-orange-400 font-bold">#${i + 1}</span><div><div class="font-bold text-sm text-gray-200">${p.name}</div><div class="text-xs text-slate-400">${p.mission || 'N/A'}</div></div></div><div class="font-bold text-lg text-white">${p.score}</div>`;
+                        body.appendChild(div);
+                    });
+                });
+            }
+            reset() { location.reload(); }
+        }
+        window.game = new GameEngine(); window.game.init();
+    </script>
+</body>
+
+</html>

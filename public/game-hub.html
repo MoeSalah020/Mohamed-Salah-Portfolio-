@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>يلا نلعب - Game Hub</title>
+    
+    <!-- استدعاء Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        cairo: ['Cairo', 'sans-serif'],
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out',
+                        'bounce-slow': 'bounce 3s infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- خط كايرو -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <!-- أيقونات Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body { font-family: 'Cairo', sans-serif; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen transition-colors duration-300">
+
+    <!-- حاوية التطبيق الرئيسية -->
+    <div id="app" class="min-h-screen flex flex-col">
+        <!-- سيتم حقن المحتوى هنا بواسطة JavaScript -->
+        <div class="flex-1 flex items-center justify-center">
+            <div class="text-xl font-bold animate-pulse">جاري الاتصال بالسيرفر... 🚀</div>
+        </div>
+    </div>
+
+    <!-- كود الجافاسكريبت والمنطق -->
+    <script type="module">
+        // ------------------------------------------------------------------
+        // 1. استيراد دوال Firebase
+        // ------------------------------------------------------------------
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { 
+            getFirestore, doc, setDoc, updateDoc, onSnapshot, getDoc, 
+            arrayUnion, increment, serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // ------------------------------------------------------------------
+        // 2. إعدادات Firebase (الخاصة بمشروعك)
+        // ------------------------------------------------------------------
+        const firebaseConfig = {
+            apiKey: "AIzaSyAn_CEXfliysfhq0iRO5e8JuJcp23zky5M",
+            authDomain: "gamehub-020.firebaseapp.com",
+            projectId: "gamehub-020",
+            storageBucket: "gamehub-020.firebasestorage.app",
+            messagingSenderId: "1053149321760",
+            appId: "1:1053149321760:web:1b3dc521c3656cd564ba45",
+            measurementId: "G-PK4XX109HE"
+        };
+
+        // تهيئة Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // ------------------------------------------------------------------
+        // 3. إدارة الحالة (State Management)
+        // ------------------------------------------------------------------
+        const state = {
+            user: null,
+            theme: 'dark',
+            view: 'home', // home, lobby, game
+            roomId: '',
+            roomData: null,
+            errorMsg: '',
+            clickerInterval: null,
+            roomUnsubscribe: null
+        };
+
+        // ------------------------------------------------------------------
+        // 4. دوال التحكم (Global Functions attached to window)
+        // ------------------------------------------------------------------
+        
+        // تبديل الثيم
+        window.toggleTheme = () => {
+            state.theme = state.theme === 'dark' ? 'light' : 'dark';
+            const html = document.documentElement;
+            const body = document.body;
+            
+            if (state.theme === 'dark') {
+                html.classList.add('dark');
+                body.className = "bg-slate-900 text-white min-h-screen transition-colors duration-300";
+            } else {
+                html.classList.remove('dark');
+                body.className = "bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 text-slate-800 min-h-screen transition-colors duration-300";
+            }
+            renderApp();
+        };
+
+        // إنشاء غرفة
+        window.createRoom = async (gameType) => {
+            if (!state.user) return;
+            const newRoomId = Math.random().toString(36).substring(2, 7).toUpperCase();
+            const roomRef = doc(db, 'rooms', newRoomId);
+
+            try {
+                const initialData = {
+                    id: newRoomId,
+                    gameType,
+                    hostId: state.user.uid,
+                    players: {
+                        [state.user.uid]: { name: 'اللاعب 1', score: 0, avatar: '😎' }
+                    },
+                    status: 'waiting',
+                    createdAt: serverTimestamp(),
+                    gameState: getInitialState(gameType, state.user.uid),
+                    chat: []
+                };
+
+                await setDoc(roomRef, initialData);
+                state.roomId = newRoomId;
+                state.view = 'lobby';
+                subscribeToRoom(newRoomId);
+                renderApp();
+            } catch (err) {
+                console.error(err);
+                showError("تأكد من إعدادات Firestore (Test Mode)");
+            }
+        };
+
+        // الانضمام لغرفة
+        window.joinRoom = async () => {
+            const input = document.getElementById('joinInput');
+            const code = input.value.trim().toUpperCase();
+            if (!state.user || !code) return;
+
+            const roomRef = doc(db, 'rooms', code);
+            
+            try {
+                const snap = await getDoc(roomRef);
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (Object.keys(data.players).length >= 2 && !data.players[state.user.uid]) {
+                        showError('الغرفة ممتلئة للأسف!');
+                        return;
+                    }
+                    
+                    if (!data.players[state.user.uid]) {
+                        await updateDoc(roomRef, {
+                            [`players.${state.user.uid}`]: { name: 'اللاعب 2', score: 0, avatar: '🤠' },
+                            status: 'playing'
+                        });
+                    }
+                    
+                    state.roomId = code;
+                    state.view = 'game'; // سنعتمد على الـ Listener للتحويل، لكن هذا للتأكيد
+                    subscribeToRoom(code);
+                } else {
+                    showError('كود الغرفة غير صحيح');
+                }
+            } catch (err) {
+                console.error(err);
+                showError('حدث خطأ في الاتصال');
+            }
+        };
+
+        // مغادرة الغرفة
+        window.leaveRoom = () => {
+            if (state.roomUnsubscribe) state.roomUnsubscribe();
+            if (state.clickerInterval) clearInterval(state.clickerInterval);
+            state.roomId = '';
+            state.roomData = null;
+            state.view = 'home';
+            state.errorMsg = '';
+            renderApp();
+        };
+
+        // نسخ الكود
+        window.copyCode = () => {
+            navigator.clipboard.writeText(state.roomId);
+            const btn = document.getElementById('copyBtn');
+            btn.innerHTML = '<i data-lucide="check" class="w-6 h-6 text-green-500"></i>';
+            lucide.createIcons();
+            setTimeout(() => {
+                btn.innerHTML = '<i data-lucide="copy" class="w-6 h-6 opacity-50 hover:opacity-100"></i>';
+                lucide.createIcons();
+            }, 2000);
+        };
+
+        // إرسال رسالة شات
+        window.sendChat = async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('chatInput');
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            const roomRef = doc(db, 'rooms', state.roomId);
+            await updateDoc(roomRef, {
+                chat: arrayUnion({
+                    sender: state.user.uid,
+                    text: msg,
+                    time: Date.now()
+                })
+            });
+            input.value = '';
+        };
+
+        // --- منطق الألعاب ---
+
+        // منطق XO
+        window.playXO = async (idx) => {
+            const { roomData, user } = state;
+            const { board, turn, winner } = roomData.gameState;
+            const isMyTurn = turn === user.uid && !winner;
+            const mySymbol = roomData.hostId === user.uid ? 'X' : 'O';
+
+            if (!isMyTurn || board[idx]) return;
+
+            const newBoard = [...board];
+            newBoard[idx] = mySymbol;
+
+            const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+            let newWinner = null;
+            for (let l of lines) {
+                const [a, b, c] = l;
+                if (newBoard[a] && newBoard[a] === newBoard[b] && newBoard[a] === newBoard[c]) newWinner = user.uid;
+            }
+            const isDraw = !newBoard.includes(null) && !newWinner;
+
+            const roomRef = doc(db, 'rooms', state.roomId);
+            let updates = {
+                'gameState.board': newBoard,
+                'gameState.turn': Object.keys(roomData.players).find(id => id !== user.uid)
+            };
+            if (newWinner) {
+                updates['gameState.winner'] = newWinner;
+                updates[`players.${user.uid}.score`] = increment(1);
+            } else if (isDraw) {
+                updates['gameState.winner'] = 'draw';
+            }
+            await updateDoc(roomRef, updates);
+        };
+
+        window.resetXO = async () => {
+            await updateDoc(doc(db, 'rooms', state.roomId), {
+                gameState: getInitialState('xo', state.roomData.hostId)
+            });
+        };
+
+        // منطق RPS
+        window.playRPS = async (choice) => {
+            const { user, roomId, roomData } = state;
+            const myChoice = roomData.gameState.choices[user.uid];
+            if (myChoice) return;
+
+            const roomRef = doc(db, 'rooms', roomId);
+            let updates = { [`gameState.choices.${user.uid}`]: choice };
+
+            const opponentId = Object.keys(roomData.players).find(id => id !== user.uid);
+            if (roomData.gameState.choices[opponentId]) {
+                const opChoice = roomData.gameState.choices[opponentId];
+                let win = null;
+                if (choice === opChoice) win = 'draw';
+                else if (
+                    (choice === 'rock' && opChoice === 'scissors') ||
+                    (choice === 'paper' && opChoice === 'rock') ||
+                    (choice === 'scissors' && opChoice === 'paper')
+                ) win = user.uid;
+                else win = opponentId;
+
+                updates['gameState.reveal'] = true;
+                updates['gameState.winner'] = win;
+                if (win && win !== 'draw') updates[`players.${win}.score`] = increment(1);
+            }
+            await updateDoc(roomRef, updates);
+        };
+
+        window.resetRPS = async () => {
+            await updateDoc(doc(db, 'rooms', state.roomId), { gameState: getInitialState('rps') });
+        };
+
+        // منطق Clicker
+        window.startClicker = async () => {
+            const { user, roomId, roomData } = state;
+            const opId = Object.keys(roomData.players).find(id => id !== user.uid);
+            await updateDoc(doc(db, 'rooms', roomId), {
+                'gameState.startTime': Date.now(),
+                'gameState.endTime': null,
+                'gameState.clicks': { [user.uid]: 0, [opId]: 0 }
+            });
+        };
+
+        window.doClick = async () => {
+            const { user, roomId, roomData } = state;
+            const { startTime, endTime } = roomData.gameState;
+            if (!startTime || endTime) return;
+            await updateDoc(doc(db, 'rooms', roomId), {
+                [`gameState.clicks.${user.uid}`]: increment(1)
+            });
+        };
+
+        // ------------------------------------------------------------------
+        // 5. المساعدات (Helpers)
+        // ------------------------------------------------------------------
+
+        function showError(msg) {
+            state.errorMsg = msg;
+            renderApp();
+            setTimeout(() => {
+                state.errorMsg = '';
+                renderApp();
+            }, 3000);
+        }
+
+        function getInitialState(type, hostId) {
+            if (type === 'xo') return { board: Array(9).fill(null), turn: hostId, winner: null };
+            if (type === 'rps') return { choices: {}, reveal: false, winner: null };
+            if (type === 'clicker') return { startTime: null, endTime: null, clicks: {} };
+            return {};
+        }
+
+        function subscribeToRoom(roomId) {
+            if (state.roomUnsubscribe) state.roomUnsubscribe();
+            
+            const roomRef = doc(db, 'rooms', roomId);
+            state.roomUnsubscribe = onSnapshot(roomRef, (snapshot) => {
+                if (snapshot.exists()) {
+                    const data = snapshot.data();
+                    state.roomData = data;
+                    
+                    if (data.status === 'playing' && state.view !== 'game') {
+                        state.view = 'game';
+                    }
+                    renderApp(); // إعادة رسم التطبيق مع البيانات الجديدة
+                } else {
+                    if (state.view === 'lobby' || state.view === 'game') {
+                        showError('يبدو أن الغرفة قد أغلقت!');
+                        state.view = 'home';
+                        renderApp();
+                    }
+                }
+            });
+        }
+
+        // ------------------------------------------------------------------
+        // 6. دوال الرسم (Render Functions)
+        // ------------------------------------------------------------------
+
+        function renderApp() {
+            const app = document.getElementById('app');
+            if (!state.user) return; // Loading state handled in HTML initially
+
+            // Header
+            const headerClass = state.theme === 'dark' ? 'border-slate-700 bg-slate-900/80' : 'border-indigo-100 bg-white/70';
+            const textClass = state.theme === 'dark' ? 'text-white' : 'text-slate-800';
+
+            let content = `
+                <header class="p-4 sticky top-0 z-20 backdrop-blur-md border-b ${headerClass}">
+                    <div class="max-w-5xl mx-auto flex justify-between items-center">
+                        <div class="flex items-center gap-2 cursor-pointer" onclick="window.leaveRoom()">
+                            <div class="bg-gradient-to-tr from-purple-500 to-pink-500 p-2 rounded-xl shadow-lg shadow-purple-500/20">
+                                <i data-lucide="gamepad-2" class="text-white w-6 h-6"></i>
+                            </div>
+                            <h1 class="text-xl font-bold bg-gradient-to-r from-purple-500 to-pink-500 bg-clip-text text-transparent">يلا نلعب</h1>
+                        </div>
+                        <div class="flex gap-3">
+                            <button onclick="window.toggleTheme()" class="p-2 rounded-full transition-all ${state.theme === 'dark' ? 'bg-slate-800 text-yellow-400 hover:bg-slate-700' : 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'}">
+                                <i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}" class="w-5 h-5"></i>
+                            </button>
+                            ${state.roomId ? `<button onclick="window.leaveRoom()" class="text-xs font-bold bg-red-500/10 text-red-500 px-4 py-2 rounded-full hover:bg-red-500/20 transition-colors">خروج</button>` : ''}
+                        </div>
+                    </div>
+                </header>
+
+                <main class="max-w-5xl mx-auto p-4 py-8 w-full flex-1">
+                    ${state.errorMsg ? `<div class="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500 text-red-500 text-center font-bold animate-bounce">${state.errorMsg}</div>` : ''}
+                    ${getScreenContent()}
+                </main>
+            `;
+
+            app.innerHTML = content;
+            lucide.createIcons();
+            
+            // Scroll chat to bottom if in game
+            if (state.view === 'game') {
+                const chatBox = document.getElementById('chatBoxContent');
+                if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+            }
+        }
+
+        function getScreenContent() {
+            if (state.view === 'home') return renderHome();
+            if (state.view === 'lobby') return renderLobby();
+            if (state.view === 'game' && state.roomData) return renderGame();
+            return '';
+        }
+
+        function renderHome() {
+            const inputBg = state.theme === 'dark' ? 'bg-slate-800 text-white placeholder-slate-500' : 'bg-white shadow-xl text-slate-800 placeholder-slate-400';
+            const cardBg = state.theme === 'dark' ? 'bg-slate-800 hover:bg-slate-750' : 'bg-white shadow-lg hover:shadow-xl';
+            const textColor = state.theme === 'dark' ? 'text-white' : 'text-slate-800';
+            const subTextColor = state.theme === 'dark' ? 'text-slate-400' : 'text-slate-500';
+
+            return `
+                <div class="animate-fade-in">
+                    <div class="text-center mb-12">
+                        <h2 class="text-4xl md:text-6xl font-black mb-4 tracking-tight ${textColor}">
+                            العب مع أصحابك <br/>
+                            <span class="text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-pink-500">في أي مكان!</span>
+                        </h2>
+                        <p class="text-lg ${subTextColor}">أنشئ غرفة، ابعت الكود، وابدأ التحدي فوراً 🔥</p>
+                    </div>
+
+                    <div class="max-w-md mx-auto mb-16 relative group">
+                        <div class="absolute -inset-1 bg-gradient-to-r from-purple-600 to-pink-600 rounded-2xl blur opacity-25 group-hover:opacity-50 transition duration-1000"></div>
+                        <div class="relative flex gap-2 p-2 rounded-2xl ${state.theme === 'dark' ? 'bg-slate-800' : 'bg-white'}">
+                            <input id="joinInput" placeholder="عندك كود غرفة؟ اكتبه هنا" class="flex-1 bg-transparent px-4 py-3 outline-none font-bold text-lg text-center uppercase ${state.theme === 'dark' ? 'text-white' : 'text-slate-800'}" />
+                            <button onclick="window.joinRoom()" class="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-8 py-2 rounded-xl font-bold shadow-lg hover:shadow-purple-500/30 transition-all">انضم</button>
+                        </div>
+                    </div>
+
+                    <div class="grid md:grid-cols-3 gap-6">
+                        ${renderGameCard('xo', 'XO كلاسيك', 'لعبة الذكاء الخالدة', 'x', 'from-blue-400 to-blue-600', cardBg, textColor, subTextColor)}
+                        ${renderGameCard('rps', 'حجرة ورقة مقص', 'تعتمد على التوقع والحظ', 'hand', 'from-yellow-400 to-orange-500', cardBg, textColor, subTextColor)}
+                        ${renderGameCard('clicker', 'تحدي السرعة', 'من يضغط أسرع يفوز', 'zap', 'from-red-400 to-rose-600', cardBg, textColor, subTextColor)}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderGameCard(id, title, desc, icon, color, bgClass, textClass, subTextClass) {
+            return `
+                <button onclick="window.createRoom('${id}')" class="relative group overflow-hidden rounded-3xl p-6 text-right transition-all hover:-translate-y-2 ${bgClass}">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br ${color} opacity-10 rounded-bl-full group-hover:scale-150 transition-transform duration-500"></div>
+                    <div class="inline-flex p-4 rounded-2xl bg-gradient-to-br ${color} text-white shadow-lg mb-4">
+                        <i data-lucide="${icon}" class="w-8 h-8"></i>
+                    </div>
+                    <h3 class="text-2xl font-bold mb-2 ${textClass}">${title}</h3>
+                    <p class="text-sm ${subTextClass}">${desc}</p>
+                    <div class="mt-6 flex items-center gap-2 text-purple-500 font-bold text-sm group-hover:gap-4 transition-all">
+                        <span>إنشاء غرفة</span>
+                        <i data-lucide="send" class="w-4 h-4 rtl:rotate-180"></i>
+                    </div>
+                </button>
+            `;
+        }
+
+        function renderLobby() {
+            const bgClass = state.theme === 'dark' ? 'bg-slate-800 border border-slate-700' : 'bg-white shadow-2xl border border-indigo-50';
+            const codeBg = state.theme === 'dark' ? 'bg-slate-900 text-purple-400' : 'bg-slate-100 text-purple-600';
+            const textClass = state.theme === 'dark' ? 'text-white' : 'text-slate-800';
+
+            return `
+                <div class="flex flex-col items-center justify-center py-12 animate-fade-in">
+                    <div class="p-8 rounded-3xl text-center max-w-md w-full relative overflow-hidden ${bgClass}">
+                        <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-purple-500 to-pink-500 animate-pulse"></div>
+                        <div class="w-20 h-20 mx-auto bg-purple-100 rounded-full flex items-center justify-center mb-6 animate-bounce">
+                            <i data-lucide="sparkles" class="w-10 h-10 text-purple-600"></i>
+                        </div>
+                        <h2 class="text-2xl font-bold mb-2 ${textClass}">الغرفة جاهزة!</h2>
+                        <p class="mb-8 ${state.theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}">انسخ الكود وابعته لصاحبك عشان يدخل</p>
+                        
+                        <div class="flex items-center justify-between p-4 rounded-xl mb-6 font-mono text-3xl font-bold tracking-widest ${codeBg}">
+                            <span>${state.roomId}</span>
+                            <button id="copyBtn" onclick="window.copyCode()" class="p-2 hover:bg-black/5 rounded-lg transition-colors">
+                                <i data-lucide="copy" class="w-6 h-6 opacity-50 hover:opacity-100"></i>
+                            </button>
+                        </div>
+                        <div class="flex items-center justify-center gap-2 text-sm text-slate-500 animate-pulse">
+                            <div class="w-2 h-2 bg-green-500 rounded-full"></div>
+                            في انتظار دخول المنافس...
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderGame() {
+            const { user, roomData, theme } = state;
+            const opId = Object.keys(roomData.players).find(id => id !== user.uid);
+            const myPlayer = roomData.players[user.uid];
+            const opPlayer = roomData.players[opId];
+
+            const boardBg = theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-indigo-50 shadow-inner';
+            const scoreBg = theme === 'dark' ? 'bg-slate-800' : 'bg-white shadow-lg shadow-indigo-500/5';
+
+            let gameContent = '';
+            if (roomData.gameType === 'xo') gameContent = getXOContent();
+            else if (roomData.gameType === 'rps') gameContent = getRPSContent();
+            else if (roomData.gameType === 'clicker') gameContent = getClickerContent();
+
+            return `
+                <div class="grid lg:grid-cols-3 gap-6 h-[calc(100vh-140px)] animate-fade-in">
+                    <div class="lg:col-span-2 flex flex-col gap-6">
+                        <div class="flex justify-between items-center p-4 rounded-2xl ${scoreBg}">
+                            ${renderPlayerCard('أنت', myPlayer?.score, myPlayer?.avatar, true)}
+                            <div class="text-2xl font-black text-slate-300 italic">VS</div>
+                            ${renderPlayerCard('الخصم', opPlayer?.score || 0, opPlayer?.avatar || '⌛', false)}
+                        </div>
+                        <div class="flex-1 rounded-3xl flex items-center justify-center relative overflow-hidden border-4 ${boardBg}">
+                            <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-5 pointer-events-none"></div>
+                            ${gameContent}
+                        </div>
+                    </div>
+                    <div class="lg:col-span-1 h-full min-h-[300px]">
+                        ${renderChatBox()}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderPlayerCard(name, score, avatar, isMe) {
+            const ring = isMe ? 'ring-2 ring-purple-500' : '';
+            const bgBadge = state.theme === 'dark' ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-800';
+            const textColor = state.theme === 'dark' ? 'text-white' : 'text-slate-800';
+            return `
+                <div class="flex flex-col items-center gap-2 p-3 rounded-xl transition-all scale-100 ${ring}">
+                    <div class="text-3xl">${avatar}</div>
+                    <div class="font-bold text-sm ${textColor}">${name}</div>
+                    <div class="px-3 py-1 rounded-full text-xs font-bold ${bgBadge}">${score} نقطة</div>
+                </div>
+            `;
+        }
+
+        // --- محتوى XO ---
+        function getXOContent() {
+            const { roomData, user } = state;
+            const { board, turn, winner } = roomData.gameState;
+            const isMyTurn = turn === user.uid && !winner;
+
+            if (winner) {
+                const msg = winner === 'draw' ? 'تعادل!' : (winner === user.uid ? 'مبروووك! 🎉' : 'حظ أوفر 😢');
+                return `
+                    <div class="text-center animate-bounce">
+                        <h3 class="text-3xl font-bold text-yellow-500 mb-2">${msg}</h3>
+                        <button onclick="window.resetXO()" class="px-6 py-2 bg-purple-600 text-white rounded-full font-bold shadow-lg hover:bg-purple-700">لعب مرة أخرى</button>
+                    </div>
+                `;
+            }
+
+            const statusClass = isMyTurn ? 'bg-green-100 text-green-600' : 'bg-slate-100 text-slate-500';
+            const cellsHtml = board.map((cell, i) => {
+                let colorClass = !cell ? 'bg-white/10 hover:bg-white/20' : cell === 'X' ? 'bg-blue-100 text-blue-500' : 'bg-pink-100 text-pink-500';
+                return `<button onclick="window.playXO(${i})" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl text-5xl font-black flex items-center justify-center shadow-sm transition-all ${colorClass}">${cell || ''}</button>`;
+            }).join('');
+
+            return `
+                <div class="flex flex-col items-center gap-6">
+                    <div class="px-4 py-2 rounded-full font-bold ${statusClass}">
+                        ${isMyTurn ? 'دورك الآن' : 'انتظر الخصم...'}
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                        ${cellsHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- محتوى RPS ---
+        function getRPSContent() {
+            const { roomData, user } = state;
+            const { choices, reveal, winner } = roomData.gameState;
+            const myChoice = choices[user.uid];
+            const opId = Object.keys(roomData.players).find(id => id !== user.uid);
+            const opChoice = choices[opId];
+
+            const icons = { rock: 'circle', paper: 'square', scissors: 'scissors' };
+            const labels = { rock: 'حجر', paper: 'ورقة', scissors: 'مقص' };
+
+            if (reveal) {
+                const msg = winner === 'draw' ? 'تعادل!' : (winner === user.uid ? 'أنت فزت! 🔥' : 'الخصم فاز 🐢');
+                return `
+                    <div class="text-center animate-fade-in">
+                        <h3 class="text-3xl font-bold mb-8 text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-pink-500">${msg}</h3>
+                        <div class="flex justify-center items-center gap-12 mb-8">
+                            <div class="text-center">
+                                <p class="mb-2 font-bold ${state.theme === 'dark' ? 'text-white':'text-slate-800'}">أنت</p>
+                                <div class="p-6 rounded-2xl bg-slate-100 text-slate-800 text-4xl shadow-xl">
+                                    <i data-lucide="${icons[myChoice]}" class="w-10 h-10"></i>
+                                </div>
+                            </div>
+                            <div class="text-center">
+                                <p class="mb-2 font-bold ${state.theme === 'dark' ? 'text-white':'text-slate-800'}">الخصم</p>
+                                <div class="p-6 rounded-2xl bg-slate-100 text-slate-800 text-4xl shadow-xl">
+                                    <i data-lucide="${icons[opChoice]}" class="w-10 h-10"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="window.resetRPS()" class="px-8 py-3 bg-slate-800 text-white rounded-full font-bold hover:scale-105 transition-transform">جولة أخرى</button>
+                    </div>
+                `;
+            }
+
+            const optionsHtml = ['rock', 'paper', 'scissors'].map(opt => {
+                const color = opt === 'rock' ? 'bg-red-500' : opt === 'paper' ? 'bg-blue-500' : 'bg-yellow-500';
+                const isSelected = myChoice === opt;
+                const isDisabled = !!myChoice;
+                const opacity = isDisabled && !isSelected ? 'opacity-20 grayscale scale-90' : 'opacity-100';
+                const ring = isSelected ? 'ring-4 ring-purple-500' : '';
+
+                return `
+                    <button onclick="window.playRPS('${opt}')" class="flex-1 p-6 rounded-2xl transition-all transform hover:scale-110 ${color} text-white shadow-lg ${opacity} ${ring}" ${isDisabled ? 'disabled' : ''}>
+                        <div class="flex flex-col items-center gap-2">
+                            <i data-lucide="${icons[opt]}" class="w-10 h-10"></i>
+                            <span class="font-bold">${labels[opt]}</span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            return `
+                <div class="text-center w-full max-w-lg">
+                    <h3 class="text-2xl font-bold mb-8 ${state.theme === 'dark' ? 'text-white' : 'text-slate-800'}">
+                        ${myChoice ? 'في انتظار اختيار الخصم...' : 'اختر سلاحك!'}
+                    </h3>
+                    <div class="flex justify-center gap-4 sm:gap-8">
+                        ${optionsHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- محتوى Clicker ---
+        function getClickerContent() {
+            const { roomData, user } = state;
+            const { startTime, endTime, clicks } = roomData.gameState;
+            const myClicks = clicks[user.uid] || 0;
+            const opId = Object.keys(roomData.players).find(id => id !== user.uid);
+            const opClicks = clicks[opId] || 0;
+            const isHost = roomData.hostId === user.uid;
+
+            // Timer Logic locally for display
+            if (startTime && !endTime && !state.clickerInterval) {
+                state.clickerInterval = setInterval(() => {
+                    const elapsed = (Date.now() - startTime) / 1000;
+                    const remain = Math.max(0, 10 - elapsed);
+                    const timerEl = document.getElementById('clickerTimer');
+                    if (timerEl) timerEl.innerText = remain.toFixed(1) + 's';
+                    
+                    if (remain <= 0) {
+                        clearInterval(state.clickerInterval);
+                        state.clickerInterval = null;
+                        if (isHost) {
+                            // Trigger end via Firestore (which will update state via listener)
+                            updateDoc(doc(db, 'rooms', state.roomId), { 'gameState.endTime': Date.now() });
+                        }
+                    }
+                }, 100);
+            }
+
+            if (!startTime) {
+                return `
+                    <div class="text-center">
+                        <div class="bg-orange-100 text-orange-600 p-4 rounded-full inline-block mb-6"><i data-lucide="timer" class="w-12 h-12"></i></div>
+                        <h3 class="text-2xl font-bold mb-2 ${state.theme === 'dark' ? 'text-white' : 'text-slate-800'}">تحدي السرعة</h3>
+                        <p class="text-slate-500 mb-8">اضغط بأقصى سرعة لمدة 10 ثواني!</p>
+                        <button onclick="window.startClicker()" class="bg-gradient-to-r from-orange-500 to-red-500 text-white px-10 py-4 rounded-2xl font-black text-xl shadow-xl hover:scale-105 transition-transform">ابدأ التحدي</button>
+                    </div>
+                `;
+            }
+
+            if (endTime) {
+                if(state.clickerInterval) clearInterval(state.clickerInterval); // Clear just in case
+                const isWinner = myClicks > opClicks;
+                return `
+                    <div class="text-center animate-fade-in">
+                        <h2 class="text-4xl font-black mb-6">
+                            ${isWinner ? '<span class="text-green-500">أنت الأسرع! ⚡</span>' : '<span class="text-red-500">أنت بطيء! 🐌</span>'}
+                        </h2>
+                        <div class="flex justify-center gap-8 text-xl font-bold mb-8">
+                            <div class="bg-slate-800 text-white p-4 rounded-xl min-w-[100px]">أنت<br/>${myClicks}</div>
+                            <div class="bg-slate-200 text-slate-800 p-4 rounded-xl min-w-[100px]">الخصم<br/>${opClicks}</div>
+                        </div>
+                        <button onclick="window.startClicker()" class="text-slate-500 underline hover:text-purple-500">إعادة المحاولة</button>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="text-center w-full max-w-md">
+                    <div id="clickerTimer" class="font-mono text-4xl font-bold mb-8 text-orange-500">10.0s</div>
+                    <button onmousedown="window.doClick()" class="w-full h-48 rounded-3xl bg-red-500 shadow-[0_10px_0_rgb(153,27,27)] active:translate-y-[10px] active:shadow-none transition-all flex items-center justify-center cursor-pointer select-none">
+                        <span class="text-4xl font-black text-white uppercase tracking-widest pointer-events-none">اضغط!!</span>
+                    </button>
+                    <div class="mt-8 text-2xl font-bold ${state.theme === 'dark' ? 'text-white' : 'text-slate-800'}">نقاطك: ${myClicks}</div>
+                </div>
+            `;
+        }
+
+        // --- محتوى الشات ---
+        function renderChatBox() {
+            const { chat, roomId } = state.roomData;
+            const bg = state.theme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-indigo-50 shadow-lg';
+            const headerBg = state.theme === 'dark' ? 'bg-slate-900 border-slate-700 text-slate-400' : 'bg-indigo-50 text-indigo-500 border-indigo-100';
+            const inputBg = state.theme === 'dark' ? 'border-slate-700 bg-slate-900' : 'border-indigo-50 bg-indigo-50/50';
+
+            const messages = chat.map(c => {
+                const isMe = c.sender === state.user.uid;
+                const bubbleClass = isMe 
+                    ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-br-none' 
+                    : state.theme === 'dark' ? 'bg-slate-700 text-slate-200 rounded-bl-none' : 'bg-slate-100 text-slate-700 rounded-bl-none';
+                return `
+                    <div class="flex ${isMe ? 'justify-end' : 'justify-start'}">
+                        <div class="max-w-[85%] px-4 py-2 rounded-2xl text-sm ${bubbleClass}">${c.text}</div>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div class="flex flex-col h-full rounded-2xl overflow-hidden border ${bg}">
+                    <div class="p-3 text-center text-sm font-bold border-b ${headerBg}">المحادثة المباشرة</div>
+                    <div id="chatBoxContent" class="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-hide">
+                        ${messages}
+                    </div>
+                    <form onsubmit="window.sendChat(event)" class="p-2 border-t flex gap-2 ${inputBg}">
+                        <input id="chatInput" placeholder="اكتب رسالة..." class="flex-1 px-4 py-2 rounded-xl text-sm outline-none ${state.theme === 'dark' ? 'bg-slate-800 text-white' : 'bg-white text-slate-800'}">
+                        <button type="submit" class="p-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-colors">
+                            <i data-lucide="send" class="w-4 h-4 rtl:rotate-180"></i>
+                        </button>
+                    </form>
+                </div>
+            `;
+        }
+
+        // ------------------------------------------------------------------
+        // 7. البداية (Init)
+        // ------------------------------------------------------------------
+        signInAnonymously(auth).catch(err => {
+            console.error("Auth Error:", err);
+            showError("تأكد من تفعيل Anonymous Auth في Firebase");
+        });
+
+        onAuthStateChanged(auth, (u) => {
+            state.user = u;
+            renderApp();
+        });
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Cipher Hunt - IndabaX Sudan</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Noto Kufi Arabic', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'primary-dark': '#1e293b',
+                        'secondary-dark': '#334155',
+                        'accent': '#34d399',
+                        'sb-orange': '#e66d15',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* الخطوط */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Kufi+Arabic:wght@400;700&display=swap');
+
+        :root {
+            --primary-orange: #e66d15;
+            --secondary-orange: #ff931e;
+            --dark-bg: #282a36;
+            --light-bg-container: #ffffff;
+            --success-green: #7ac943;
+            --header-purple: #9a80a6;
+            --text-dark: #000000;
+            --input-border: #bdbdbd;
+            --danger-red: #c62828;
+            --dark-navy-blue: #00008B;
+            /* اللون الكحلي */
+        }
+
+        body {
+            font-family: 'Noto Kufi Arabic', 'Inter', 'sans-serif';
+            background-color: var(--dark-bg);
+            min-height: 100vh;
+        }
+
+        #game-container-wrapper {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            width: 100%;
+        }
+
+        .cipher-container {
+            background-color: var(--light-bg-container);
+            border-radius: 16px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4);
+            padding: 30px;
+            max-width: 600px;
+            width: 100%;
+            transition: all 0.3s ease;
+            direction: rtl;
+        }
+
+        .cipher-header {
+            color: var(--header-purple);
+            border-bottom: 3px solid var(--header-purple);
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+            font-size: 2.25rem;
+        }
+
+        .cipher-level {
+            display: none;
+            animation: fadeIn 0.8s ease;
+        }
+
+        .cipher-level.active {
+            display: block;
+        }
+
+        .clue-box {
+            background-color: #f9f9f9;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-right: 4px solid var(--primary-orange);
+        }
+
+        .clue-box img,
+        #treasure-reveal img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            border: 1px solid #eee;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        #treasure-reveal img {
+            max-width: 300px;
+            border-radius: 50%;
+            border: 4px solid var(--primary-orange);
+            margin-top: 20px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: row;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .button-row {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .button-row button {
+            width: 100%;
+            margin-top: 0 !important;
+        }
+
+        @media (max-width: 640px) {
+            .input-group {
+                flex-direction: column;
+            }
+
+            .input-group button {
+                width: 100%;
+            }
+        }
+
+        .input-group input,
+        .start-input {
+            flex-grow: 1;
+            padding: 12px;
+            border: 2px solid var(--input-border);
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+            text-align: right;
+            color: var(--text-dark);
+            width: 100%;
+        }
+
+        .submit-btn {
+            background-color: var(--primary-orange);
+            color: #ffffff;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.1s;
+            white-space: nowrap;
+            letter-spacing: 0.5px;
+        }
+
+        .submit-btn:hover:not(:disabled) {
+            background-color: #cc5d12;
+        }
+
+        .submit-btn:disabled {
+            background-color: #bdbdbd;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        .skip-btn {
+            background-color: #6b7280;
+        }
+
+        .skip-btn:hover:not(:disabled) {
+            background-color: #4b5563;
+        }
+
+
+        .message-box {
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            text-align: center;
+            transition: opacity 0.5s ease-out;
+        }
+
+        .message-success {
+            background-color: #f1f8e9;
+            color: var(--success-green);
+            border: 1px solid var(--success-green);
+        }
+
+        .message-error {
+            background-color: #ffebee;
+            color: var(--danger-red);
+            border: 1px solid var(--danger-red);
+        }
+
+        .message-box .level-3-hint {
+            color: #000000;
+            font-weight: 900;
+            margin-top: 10px;
+            display: block;
+        }
+
+
+        .score-display {
+            background-color: var(--secondary-orange);
+            color: var(--text-dark);
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 20px;
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 20px;
+            border: 2px solid var(--primary-orange);
+            animation: pulse 1.5s infinite;
+        }
+
+        .timer-display {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--danger-red);
+            padding: 8px;
+            border: 2px dashed var(--danger-red);
+            border-radius: 6px;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+
+        .final-score-box {
+            border: 4px solid var(--primary-orange);
+            border-radius: 12px;
+            padding: 25px;
+            margin: 20px auto;
+            max-width: 80%;
+            background-color: #fff8e1;
+            box-shadow: 0 4px 15px rgba(255, 147, 30, 0.4);
+            animation: rubberBand 1s ease-out;
+        }
+
+        .final-score-value {
+            font-size: 4rem;
+            font-weight: 900;
+            color: var(--primary-orange);
+            display: block;
+            margin: 10px 0;
+            line-height: 1;
+        }
+
+        .icon-puzzle {
+            color: var(--header-purple);
+            margin-left: 10px;
+        }
+
+        .icon-timer {
+            color: var(--danger-red);
+            margin-left: 5px;
+        }
+
+        .icon-rocket {
+            color: var(--success-green);
+        }
+
+        .icon-key {
+            color: var(--primary-orange);
+        }
+
+        .icon-score {
+            color: var(--primary-orange);
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(230, 109, 21, 0.7);
+            }
+
+            70% {
+                box-shadow: 0 0 0 10px rgba(230, 109, 21, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(230, 109, 21, 0);
+            }
+        }
+
+        @keyframes rubberBand {
+            0% {
+                transform: scale(1);
+            }
+
+            30% {
+                transform: scale(1.25);
+            }
+
+            40% {
+                transform: scale(0.75);
+            }
+
+            60% {
+                transform: scale(1.15);
+            }
+
+            75% {
+                transform: scale(0.9);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        /* --- أنماط لوحة المتنافسين --- */
+        .scoreboard-card {
+            background-color: var(--primary-dark, #1e293b);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .sb-header-row {
+            border-bottom: 2px solid var(--secondary-dark, #334155);
+        }
+
+        .sb-row {
+            transition: all 0.5s ease-in-out;
+            border-radius: 8px;
+        }
+
+        .sb-row:nth-child(even) {
+            background-color: rgba(51, 65, 85, 0.2);
+        }
+
+        .sb-row:hover {
+            background-color: var(--secondary-dark, #334155);
+        }
+
+        .sb-score {
+            color: var(--accent, #34d399);
+        }
+
+        .scoreboard-body {
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+
+        .scoreboard-body::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .scoreboard-body::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+
+        .scoreboard-body::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+
+        #scoreboard-message {
+            padding: 1rem;
+            text-align: center;
+            font-weight: 600;
+        }
+    </style>
+</head>
+
+<body class="antialiased text-white">
+
+    <!-- ==================================== -->
+    <!-- 1. غلاف شاشة اللعبة -->
+    <!-- ==================================== -->
+    <div id="game-container-wrapper" class="w-full min-h-screen flex items-center justify-center p-5">
+        <div class="cipher-container">
+            <h1 class="text-3xl font-extrabold cipher-header text-center">
+                صيد الشفرات الآلية <i class="fas fa-key icon-key"></i> (AI Cipher Hunt)
+            </h1>
+
+            <!-- شاشة البداية (Start Screen) -->
+            <div id="start-screen" class="cipher-level active">
+                <p class="text-gray-600 mb-6 text-center text-lg font-semibold">
+                    مرحباً بك في تحدي IndabaX Sudan!
+                </p>
+                <p class="text-gray-700 mb-4 font-bold">
+                    يرجى إدخال بياناتك للمشاركة:
+                </p>
+                <div class="mb-4">
+                    <label for="player-name" class="block text-sm font-medium text-gray-700 mb-1">الاسم
+                        الكامل:</label>
+                    <input type="text" id="player-name" class="start-input" placeholder="مثال: أحمد محمد">
+                </div>
+                <div class="mb-6">
+                    <label for="player-username" class="block text-sm font-medium text-gray-700 mb-1">اسم
+                        المستخدم (يظهر في لوحة
+                        المتنافسين):</label>
+                    <input type="text" id="player-username" class="start-input" placeholder="مثال: MoeCipher">
+                </div>
+                <button id="start-game-btn" class="submit-btn w-full">بدء التحدي <i
+                        class="fas fa-arrow-left mr-2"></i></button>
+                <div id="message-0" class="message-box hidden"></div>
+            </div>
+
+            <!-- محتوى اللعبة (Game Content) -->
+            <div id="game-content" style="display: none;">
+                <p class="text-gray-600 mb-4 text-center">
+                    حل الألغاز بالترتيب لتجمع النقاط قبل انتهاء الوقت المخصص.
+                </p>
+                <div class="score-display">
+                    <i class="fas fa-star icon-score"></i> النقاط المجمعة: <span id="user-score">0</span>
+                </div>
+
+                <!-- المستوى 1 -->
+                <div id="level-1" class="cipher-level">
+                    <h2 class="text-xl font-bold mb-4" style="color: var(--text-dark);"><i
+                            class="fas fa-puzzle-piece icon-puzzle"></i> المستوى 1: فك الشفرة (10 نقاط)</h2>
+                    <div id="timer-1" class="timer-display"><i class="far fa-hourglass icon-timer"></i> </div>
+                    <div class="clue-box">
+                        <p class="font-semibold mb-2">اللغز:</p>
+                        <p class="text-gray-700 text-lg font-mono text-left" dir="ltr">
+                            Gpdvt jt b gpsdf nvmujqmjfs po xpsk
+                        </p>
+                        <p class="text-sm mt-3 text-gray-500">
+                            تلميح: الجملة مشفرة بإزاحة ثابتة (شفرة قيصر).
+                        </p>
+                    </div>
+                    <div class="input-group">
+                        <input type="text" id="answer-1" placeholder="أدخل الجملة المفكوكة هنا (بالأحرف الإنجليزية)">
+                        <button class="submit-btn" data-level="1">تحقق</button>
+                    </div>
+                    <div class="button-row">
+                        <button class="submit-btn skip-btn" data-skip-level="1">تخطي (0 نقاط)</button>
+                    </div>
+                    <div id="message-1" class="message-box hidden"></div>
+                </div>
+
+                <!-- المستوى 2 -->
+                <div id="level-2" class="cipher-level">
+                    <h2 class="text-xl font-bold mb-4" style="color: var(--text-dark);"><i
+                            class="fas fa-puzzle-piece icon-puzzle"></i> المستوى 2: التعرف على الشركة (5 نقاط)</h2>
+                    <div id="timer-2" class="timer-display"><i class="far fa-hourglass icon-timer"></i> </div>
+                    <div class="clue-box">
+                        <p class="font-semibold mb-2">اللغز:</p>
+                        <img src="https://i.postimg.cc/28yNzmPC/Whats-App-Image-2025-10-28-at-03-06-32-1fc29a72.jpg"
+                            alt="لغز الشركة" class="w-full rounded-md mb-3"
+                            onerror="this.src='https://placehold.co/550x300/eeeeee/999999?text=Error+Loading+Image'">
+                        <p class="text-gray-700">
+                            ما معنى حروف اسم هذه الشركة؟
+                        </p>
+                    </div>
+                    <div class="input-group">
+                        <input type="text" id="answer-2" placeholder="أدخل المعنى هنا (بالأحرف الإنجليزية)">
+                        <button class="submit-btn" data-level="2">تحقق</button>
+                    </div>
+                    <div class="button-row">
+                        <button class="submit-btn skip-btn" data-skip-level="2">تخطي (0 نقاط)</button>
+                    </div>
+                    <div id="message-2" class="message-box hidden"></div>
+                </div>
+
+                <!-- المستوى 3 -->
+                <div id="level-3" class="cipher-level">
+                    <h2 class="text-xl font-bold mb-4" style="color: var(--text-dark);"><i
+                            class="fas fa-puzzle-piece icon-puzzle"></i> المستوى 3: كسر الرمز (15 نقطة)</h2>
+                    <div id="timer-3" class="timer-display"><i class="far fa-hourglass icon-timer"></i> </div>
+                    <div class="clue-box">
+                        <p class="font-semibold mb-2">اللغز: قم بكسر الشفرة!</p>
+                        <img src="https://i.postimg.cc/ZKnzTZ1q/Whats-App-Image-2025-10-28-at-03-06-32-b3091846.jpg"
+                            alt="لغز الشفرة" class="w-full rounded-md mb-3"
+                            onerror="this.src='https://placehold.co/550x300/eeeeee/999999?text=Error+Loading+Image'">
+                    </div>
+                    <div class="input-group">
+                        <input type="text" id="answer-3" placeholder="أدخل الرمز الصحيح هنا (أرقام إنجليزية)">
+                        <button class="submit-btn" data-level="3">تحقق</button>
+                    </div>
+                    <div class="button-row">
+                        <button class="submit-btn skip-btn" data-skip-level="3">تخطي</button>
+                    </div>
+                    <div id="message-3" class="message-box hidden"></div>
+                </div>
+
+                <!-- المستوى 4 (فاصل الصورة) -->
+                <div id="level-4" class="cipher-level">
+                    <h2 class="text-xl font-bold mb-4" style="color: var(--text-dark);"><i
+                            class="fas fa-puzzle-piece icon-puzzle"></i> المستوى 4: رسالة خفية (0 نقاط)</h2>
+                    <div id="timer-4" class="timer-display"><i class="far fa-hourglass icon-timer"></i> </div>
+                    <div class="clue-box">
+                        <p class="font-semibold mb-2">تأمل في هذه الرسالة...</p>
+                        <img src="https://i.postimg.cc/FszX9m2S/Whats-App-Image-2025-10-28-at-03-06-32-2c52cb2b.jpg"
+                            alt="رسالة خفية" class="w-full rounded-md mb-3"
+                            onerror="this.src='https://placehold.co/550x300/eeeeee/999999?text=Error+Loading+Image'">
+                        <p class="text-gray-700 text-center font-semibold">
+                            سيتم نقلك للمستوى التالي تلقائياً عند انتهاء الوقت.
+                        </p>
+                    </div>
+                    <div class="button-row">
+                        <button class="submit-btn skip-btn" data-skip-level="4">تخطي</button>
+                    </div>
+                    <div id="message-4" class="message-box hidden"></div>
+                </div>
+
+                <!-- المستوى 5 (لغز العنوان) -->
+                <div id="level-5" class="cipher-level">
+                    <h2 class="text-xl font-bold mb-4" style="color: var(--text-dark);"><i
+                            class="fas fa-puzzle-piece icon-puzzle"></i> المستوى 5: تحديد الموقع (5 نقاط)</h2>
+                    <div id="timer-5" class="timer-display"><i class="far fa-hourglass icon-timer"></i> </div>
+                    <div class="clue-box">
+                        <!-- *** [التعديل المطلوب 2] *** -->
+                        <p class="font-semibold mb-2" style="color: #000000;">اللغز: ما هي المنظمة الموجودة في هذا
+                            العنوان؟</p>
+                        <!-- *********************** -->
+                        <div class="text-left" dir="ltr" style="color: var(--dark-navy-blue);">
+                            <p class="font-bold">San Francisco, California, USA</p>
+                            <p>Address:</p>
+                            <p>3180 18th Street,</p>
+                            <p>San Francisco, CA 94110,</p>
+                            <p>United States</p>
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <input type="text" id="answer-5" placeholder="أدخل اسم المنظمة (بالأحرف الإنجليزية)">
+                        <button class="submit-btn" data-level="5">إنهاء التحدي</button>
+                    </div>
+                    <div class="button-row">
+                        <button class="submit-btn skip-btn" data-skip-level="5">تخطي وإنهاء</button>
+                    </div>
+                    <div id="message-5" class="message-box hidden"></div>
+                </div>
+
+
+                <!-- شاشة الكنز (المستوى 6) -->
+                <div id="level-6" class="cipher-level text-center">
+                    <h2 class="text-4xl font-extrabold mb-4" style="color: var(--success-green);">
+                        <i class="fas fa-trophy icon-rocket"></i> اللغز الختامي: الكنز!
+                    </h2>
+                    <p class="text-lg text-gray-700 mb-4 font-semibold">
+                        لقد جمعت كل التلميحات. بناءً على ما رأيت، من هي الشخصية المقصودة؟
+                    </p>
+
+                    <div id="treasure-question">
+                        <div class="clue-box">
+                            <p class="text-gray-700 font-bold text-2xl">
+                                الشخصية هي.....
+                            </p>
+                        </div>
+                        <div class="input-group">
+                            <input type="text" id="answer-6" placeholder="أدخل اسم الشخصية (بالأحرف الإنجليزية)">
+                            <button class="submit-btn" data-level="6">كشف الكنز!</button>
+                        </div>
+                        <div id="message-6" class="message-box hidden"></div>
+                    </div>
+
+                    <div id="treasure-reveal" style="display: none;">
+                        <h3 class="text-2xl font-bold" style="color: var(--text-dark);">إنه هو!</h3>
+                        <img src="https://i.postimg.cc/wTMY6HSv/Whats-App-Image-2025-10-28-at-03-06-32-bb976a41.jpg"
+                            alt="Sam Altman"
+                            onerror="this.src='https://placehold.co/300x300/eeeeee/999999?text=Sam+Altman'">
+                        <p class="text-3xl font-extrabold" style="color: var(--primary-orange);">
+                            Sam Altman
+                        </p>
+                        <p class="text-lg text-gray-700 mt-6 mb-6">
+                            تهانينا! لقد فككت كل الشفرات وكشفت الكنز. 🥳<br>
+                            تم تسجيل نتيجتك (باسم: <span id="final-username"
+                                class="font-bold text-primary-orange"></span>) بنجاح!
+                        </p>
+                        <a href="#" id="show-scoreboard-btn-win" class="submit-btn inline-block px-8 py-3"
+                            style="background-color: var(--success-green); color: white;">
+                            عرض لوحة المتنافسين <i class="fas fa-trophy"></i>
+                        </a>
+                    </div>
+
+                </div>
+
+
+                <!-- شاشة انتهاء الوقت -->
+                <div id="time-up-screen" class="cipher-level text-center">
+                    <h2 class="text-4xl font-extrabold mb-4" style="color: var(--danger-red);">
+                        انتهى الوقت! ⏱️ (Game Over) 🛑
+                    </h2>
+                    <p class="text-lg text-gray-700 mb-6 font-semibold">
+                        للأسف، لم تتمكن من حل اللغز في الوقت المخصص.
+                    </p>
+                    <div class="final-score-box" style="border-color: var(--danger-red);">
+                        <p class="text-2xl font-bold" style="color: var(--text-dark);">نقاطك المجمعة:</p>
+                        <span id="time-up-final-score" class="final-score-value"
+                            style="color: var(--danger-red);">0</span>
+                    </div>
+                    <p class="text-lg text-gray-700 mt-6 mb-6">
+                        شكراً لمشاركتك. تم تسجيل نقاطك النهائية.
+                    </p>
+                    <a href="#" id="show-scoreboard-btn-timeup" class="submit-btn inline-block px-8 py-3"
+                        style="background-color: var(--primary-orange); color: white;">
+                        عرض لوحة المتنافسين <i class="fas fa-trophy"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================================== -->
+    <!-- 2. غلاف شاشة لوحة المتنافسين -->
+    <!-- ==================================== -->
+    <div id="scoreboard-view" style="display: none;" class="max-w-4xl mx-auto w-full p-4 sm:p-8">
+
+        <header class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-sb-orange mb-2 tracking-tight">
+                لوحة المتنافسين الرسمية
+            </h1>
+            <p class="text-gray-400 text-lg">
+                تحديث النتائج يتم مباشرة من تحدي الشفرات (AI Cipher Hunt)
+            </p>
+        </header>
+
+        <div class="scoreboard-card">
+            <div class="p-4 sm:p-6">
+                <div
+                    class="grid grid-cols-12 gap-2 text-sm sm:text-base font-bold text-gray-400 uppercase sb-header-row pb-3">
+                    <div class="col-span-2 text-center">الترتيب</div>
+                    <div class="col-span-6 pr-4">الاسم (معرف المتسابق)</div>
+                    <div class="col-span-4 text-left">النقاط</div>
+                </div>
+            </div>
+
+            <div id="scoreboard-message" class="text-gray-500 bg-secondary-dark/50 hidden"></div>
+            <div id="scoreboard-body" class="scoreboard-body divide-y divide-secondary-dark px-4 sm:px-6 pb-4 sm:pb-6">
+                <!-- Rows will be injected here by JavaScript -->
+            </div>
+
+            <div class="p-4 sm:p-6 border-t border-secondary-dark text-center">
+                <a href="#" id="back-to-game-btn"
+                    class="bg-sb-orange text-white font-bold py-2 px-6 rounded-lg hover:bg-[#cf6212] transition duration-300 shadow-lg shadow-sb-orange/50 focus:outline-none focus:ring-4 focus:ring-sb-orange/50 active:scale-95 inline-block">
+                    العودة لتحدي الشفرات <i class="fas fa-arrow-left"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- 
+================================================================
+*** SCRIPT MODULE ***
+================================================================
+-->
+
+    <script type="module">
+        // ----------------------------------------------------
+        // 1. IMPORTS
+        // ----------------------------------------------------
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore, setDoc, doc, serverTimestamp, setLogLevel,
+            collection, query, onSnapshot, addDoc
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        setLogLevel('Debug');
+
+        // ----------------------------------------------------
+        // 2. FIREBASE CONFIGURATION
+        // ----------------------------------------------------
+        const firebaseConfig = {
+            apiKey: "AIzaSyD8z4yODPXmnO_8x2z5BA_JqIVMorOZuJs",
+            authDomain: "indabax-game.firebaseapp.com",
+            projectId: "indabax-game",
+            storageBucket: "indabax-game.firebasestorage.app",
+            messagingSenderId: "221161989289",
+            appId: "1:221161989289:web:d199baa2e189c423e575b8",
+            measurementId: "G-D8E474XCK2"
+        };
+
+        const IMAGE_URLS = {
+            level2: "https://i.postimg.cc/28yNzmPC/Whats-App-Image-2025-10-28-at-03-06-32-1fc29a72.jpg",
+            level3: "https://i.postimg.cc/ZKnzTZ1q/Whats-App-Image-2025-10-28-at-03-06-32-b3091846.jpg",
+            level4: "https://i.postimg.cc/FszX9m2S/Whats-App-Image-2025-10-28-at-03-06-32-2c52cb2b.jpg",
+            level6: "https://i.postimg.cc/wTMY6HSv/Whats-App-Image-2025-10-28-at-03-06-32-bb976a41.jpg"
+        };
+
+        const initialAuthToken = null;
+
+        // ----------------------------------------------------
+        // 3. MODULE-SCOPED VARIABLES
+        // ----------------------------------------------------
+        let app, db, auth;
+        let userId = null;
+        let isAuthReady = false;
+
+        let userScore = 0;
+        let currentLevel = 0;
+        let timerInterval = null;
+        let timeLeft = 0;
+        let playerName = 'مجهول';
+        let playerUsername = 'Guest';
+
+        let totalTimeSpent = 0;
+        let levelStartTime = 0;
+
+        const POINTS_PER_LEVEL = { 1: 10, 2: 5, 3: 15, 4: 0, 5: 5, 6: 0 };
+        const TIME_LIMITS = { 1: 240, 2: 120, 3: 600, 4: 40, 5: 180 };
+        const ANSWERS = {
+            1: "FOCUS IS A FORCE MULTIPLIER ON WORK",
+            2: "LOCATION BASED SOCIAL APP",
+            3: "3841",
+            4: null, // المستوى 4 ليس له إجابة
+            5: "OPEN AI",
+            6: "SAM ALTMAN"
+        };
+
+        let level3HintTimer = null;
+
+        let competitorsData = [];
+        let scoreboardListenerActive = false;
+
+        // ----------------------------------------------------
+        // 4. FIREBASE INITIALIZATION FUNCTION
+        // ----------------------------------------------------
+        async function initializeFirebase() {
+            if (!firebaseConfig || !firebaseConfig.projectId) {
+                console.warn("Firebase config is missing or invalid.");
+                userId = crypto.randomUUID();
+                isAuthReady = true;
+                return;
+            }
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                return new Promise((resolve) => {
+                    onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            userId = user.uid;
+                            console.log("Firebase Auth successful. User ID:", userId);
+                        } else {
+                            userId = crypto.randomUUID();
+                            console.log("Anonymous fallback. User ID:", userId);
+                        }
+                        isAuthReady = true;
+                        console.log("Firebase is ready.");
+                        resolve();
+                    });
+                });
+            } catch (error) {
+                console.error("Firebase Auth failed:", error);
+                userId = crypto.randomUUID();
+                isAuthReady = true;
+            }
+        }
+
+        // ----------------------------------------------------
+        // 5. CORE FUNCTIONS (Game, Scoreboard, UI)
+        // ----------------------------------------------------
+
+        function showView(viewName) {
+            const gameView = document.getElementById('game-container-wrapper');
+            const scoreboardView = document.getElementById('scoreboard-view');
+            gameView.style.display = 'none';
+            scoreboardView.style.display = 'none';
+            if (viewName === 'game') {
+                gameView.style.display = 'flex';
+            } else if (viewName === 'scoreboard') {
+                scoreboardView.style.display = 'block';
+                if (db && isAuthReady && !scoreboardListenerActive) {
+                    console.log("Setting up Firestore listener for scoreboard...");
+                    setupFirestoreListener();
+                    scoreboardListenerActive = true;
+                } else if (!db || !isAuthReady) {
+                    console.warn("Cannot show scoreboard, Firebase not ready.");
+                    const scoreboardMessage = document.getElementById('scoreboard-message');
+                    if (scoreboardMessage) {
+                        scoreboardMessage.textContent = "خطأ: قاعدة البيانات غير جاهزة أو فشل المصادقة.";
+                        scoreboardMessage.classList.remove('hidden');
+                    }
+                }
+            }
+        }
+
+        async function saveScoreToFirestore(finalScore, completionStatus) {
+            if (!db || !isAuthReady) {
+                console.error("Firestore is not initialized or auth is not ready. Skipping save.");
+                return;
+            }
+            const scoreData = {
+                name: getDisplayUsername(),
+                userId: userId,
+                score: finalScore,
+                status: completionStatus,
+                timestamp: serverTimestamp(),
+                fullName: playerName
+            };
+            if (completionStatus === 'WIN' || completionStatus === 'TIME_UP') {
+                scoreData.timeTaken = totalTimeSpent;
+            }
+            const collectionRef = collection(db, "artifacts", firebaseConfig.projectId, "public", "data", "cipher_scores");
+            try {
+                const docRef = await addDoc(collectionRef, scoreData);
+                console.log("Score saved successfully with new Document ID:", docRef.id);
+            } catch (e) {
+                console.error("Error saving new document to Firestore: ", e);
+            }
+        }
+
+        function getDisplayUsername() {
+            return playerUsername.trim() || `Guest-${userId ? userId.substring(0, 5) : 'XXXXX'}`;
+        }
+
+        function launchConfetti() {
+            confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 }, colors: ['#e66d15', '#ff931e', '#7ac943', '#9a80a6'] });
+            setTimeout(() => {
+                confetti({ particleCount: 50, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#ff931e', '#7ac943'] });
+                confetti({ particleCount: 50, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#ff931e', '#7ac943'] });
+            }, 100);
+        }
+
+        function updateScoreDisplay() {
+            document.getElementById('user-score').textContent = userScore;
+            document.getElementById('time-up-final-score').textContent = userScore;
+        }
+
+        function formatTime(totalSeconds) {
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = totalSeconds % 60;
+            return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                if (levelStartTime > 0) {
+                    totalTimeSpent += (Date.now() - levelStartTime) / 1000;
+                    levelStartTime = 0;
+                }
+            }
+            if (level3HintTimer) {
+                clearTimeout(level3HintTimer);
+                level3HintTimer = null;
+            }
+        }
+
+        function handleTimeUp(level) {
+            const levelElement = document.getElementById(`level-${level}`);
+            const submitButton = levelElement.querySelector('.submit-btn[data-level]');
+            const skipButton = levelElement.querySelector('.skip-btn[data-skip-level]');
+            if (submitButton) submitButton.disabled = true;
+            if (skipButton) skipButton.disabled = true;
+
+            stopTimer();
+            showMessage(level, "انتهى الوقت! انتهت محاولتك في هذا التحدي. سيتم عرض نتيجتك النهائية.", 'error');
+            saveScoreToFirestore(userScore, 'TIME_UP');
+            setTimeout(() => { goToLevel(0); }, 3000);
+        }
+
+        function startTimer(level) {
+            stopTimer();
+            levelStartTime = Date.now();
+            const timerDisplayElement = document.getElementById(`timer-${level}`);
+            timeLeft = TIME_LIMITS[level];
+            timerDisplayElement.innerHTML = `<i class="far fa-hourglass icon-timer" style="color: var(--danger-red);"></i> الوقت المتبقي: ${formatTime(timeLeft)}`;
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerDisplayElement.innerHTML = `<i class="far fa-hourglass icon-timer" style="color: var(--danger-red);"></i> الوقت المتبقي: ${formatTime(timeLeft)}`;
+
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+
+                    if (level === 4) {
+                        console.log("Level 4 time up. Auto-advancing.");
+                        showMessage(level, "انتهى الوقت... ننتقل للمستوى التالي.", 'success');
+                        setTimeout(() => { goToLevel(5); }, 1000);
+                    } else {
+                        handleTimeUp(level);
+                    }
+                }
+            }, 1000);
+        }
+
+        function showMessage(level, text, type) {
+            const messageBox = document.getElementById(`message-${level}`);
+            if (!messageBox) return;
+
+            if (level === 3 && level3HintTimer) {
+                clearTimeout(level3HintTimer);
+                level3HintTimer = null;
+            }
+
+            messageBox.innerHTML = text;
+            messageBox.className = `message-box ${type === 'success' ? 'message-success' : 'message-error'}`;
+            messageBox.classList.remove('hidden');
+            messageBox.style.opacity = 1;
+
+            if (level === 3 && type === 'success') {
+                level3HintTimer = setTimeout(() => {
+                    messageBox.style.opacity = 0;
+                    setTimeout(() => messageBox.classList.add('hidden'), 500);
+                    level3HintTimer = null;
+                }, 30000); // 30 ثانية
+            }
+        }
+
+        function goToLevel(nextLevel) {
+            stopTimer();
+            if (currentLevel === 0) {
+                document.getElementById('start-screen').classList.remove('active');
+                document.getElementById('game-content').style.display = 'none';
+            } else if (currentLevel > 0 && currentLevel <= 6) {
+                const currentLevelElement = document.getElementById(`level-${currentLevel}`);
+                if (currentLevelElement) currentLevelElement.classList.remove('active');
+            } else if (currentLevel === 99) {
+                document.getElementById('time-up-screen').classList.remove('active');
+            }
+
+            currentLevel = nextLevel;
+
+            if (nextLevel === 0) {
+                document.getElementById('start-screen').classList.add('active');
+            }
+            // المستويات العادية (1، 2، 3، 5)
+            else if (nextLevel >= 1 && nextLevel <= 5 && nextLevel !== 4) {
+                document.getElementById('game-content').style.display = 'block';
+                const nextLevelElement = document.getElementById(`level-${nextLevel}`);
+                const submitButton = nextLevelElement.querySelector('.submit-btn[data-level]');
+                const skipButton = nextLevelElement.querySelector('.skip-btn[data-skip-level]');
+                if (submitButton) submitButton.disabled = false;
+                if (skipButton) skipButton.disabled = false;
+                nextLevelElement.classList.add('active');
+                startTimer(nextLevel);
+            }
+            // المستوى 4 (الفاصل)
+            else if (nextLevel === 4) {
+                document.getElementById('game-content').style.display = 'block';
+                const nextLevelElement = document.getElementById(`level-4`);
+                const skipButton4 = nextLevelElement.querySelector('.skip-btn[data-skip-level="4"]');
+                if (skipButton4) skipButton4.disabled = false;
+                nextLevelElement.classList.add('active');
+                startTimer(4);
+            }
+            // المستوى 6 (شاشة الكنز)
+            else if (nextLevel === 6) {
+                document.getElementById('game-content').style.display = 'block';
+                const nextLevelElement = document.getElementById(`level-6`);
+                document.getElementById('final-username').textContent = getDisplayUsername();
+                nextLevelElement.classList.add('active');
+            }
+            // شاشة انتهاء الوقت
+            else if (nextLevel === 99) {
+                updateScoreDisplay();
+                document.getElementById('game-content').style.display = 'block';
+                document.getElementById('time-up-screen').classList.add('active');
+            }
+        }
+
+        function checkAnswer(level) {
+            if (level <= 5 && timeLeft <= 0) {
+                showMessage(level, "انتهى الوقت! لا يمكن إرسال الإجابة الآن.", 'error');
+                return;
+            }
+
+            const inputElement = document.getElementById(`answer-${level}`);
+            const buttonElement = document.querySelector(`.submit-btn[data-level="${level}"]`);
+            const skipButtonElement = document.querySelector(`.skip-btn[data-skip-level="${level}"]`);
+
+            if (buttonElement && buttonElement.disabled) return;
+
+            // *** [تعديل] المستوى 4 لا يحتوي على inputElement ***
+            const userAnswer = (level !== 4 && inputElement) ? inputElement.value.trim().toUpperCase() : '';
+            // **************************************************
+            const correctAnswer = ANSWERS[level] ? ANSWERS[level].toUpperCase() : null;
+
+            const messageBoxId = `message-${level}`;
+            const messageBox = document.getElementById(messageBoxId);
+            if (messageBox) messageBox.classList.add('hidden');
+
+            if (correctAnswer && userAnswer === correctAnswer) {
+
+                if (level === 6) {
+                    showMessage(level, "إجابة صحيحة! هذا هو الكنز!", 'success');
+                    document.getElementById('treasure-question').style.display = 'none';
+                    document.getElementById('treasure-reveal').style.display = 'block';
+                    launchConfetti();
+                    return;
+                }
+
+                userScore += POINTS_PER_LEVEL[level];
+                updateScoreDisplay();
+
+                let successMessage = `إجابة صحيحة! تم إضافة ${POINTS_PER_LEVEL[level]} نقطة.`;
+
+                if (level === 3) {
+                    successMessage += `<span class="level-3-hint">رائد و قيادي كبير في مجال ال Ai</span>`;
+                }
+                showMessage(level, successMessage, 'success');
+
+                stopTimer();
+
+                const nextLevel = (level === 5) ? 6 : level + 1;
+
+                if (inputElement) inputElement.disabled = true;
+                if (buttonElement) buttonElement.disabled = true;
+                if (skipButtonElement) skipButtonElement.disabled = true;
+
+                if (level === 5) {
+                    saveScoreToFirestore(userScore, 'WIN');
+                }
+
+                const delay = (level === 3) ? 10000 : 1500;
+                setTimeout(() => { goToLevel(nextLevel); }, delay);
+
+            } else {
+                if (level !== 4) { // لا تظهر خطأ للمستوى 4
+                    showMessage(level, "إجابة خاطئة. حاول مرة أخرى!", 'error');
+                }
+            }
+        }
+
+        function skipLevel(level) {
+            const skipButtonElement = document.querySelector(`.skip-btn[data-skip-level="${level}"]`);
+            if ((level !== 4 && timeLeft <= 0) || (skipButtonElement && skipButtonElement.disabled)) {
+                return;
+            }
+
+            stopTimer();
+            showMessage(level, `تم تخطي المستوى. لن تحصل على نقاط هذا اللغز.`, 'error');
+
+            let nextLevel;
+            if (level === 4) {
+                nextLevel = 5;
+            } else if (level === 5) {
+                nextLevel = 6;
+            } else {
+                nextLevel = level + 1;
+            }
+
+
+            const answerInput = document.getElementById(`answer-${level}`);
+            const submitBtn = document.querySelector(`.submit-btn[data-level="${level}"]`);
+            // *** [تعديل] التحقق من وجود العناصر قبل تعطيلها ***
+            if (level !== 4 && answerInput) answerInput.disabled = true; // المستوى 4 لا يحتوي على input
+            if (level !== 4 && submitBtn) submitBtn.disabled = true; // المستوى 4 لا يحتوي على submit
+            // **************************************************
+            if (skipButtonElement) skipButtonElement.disabled = true;
+
+            if (level === 5) {
+                saveScoreToFirestore(userScore, 'WIN');
+            }
+
+            const delay = (level === 3) ? 10000 : 1500;
+            setTimeout(() => { goToLevel(nextLevel); }, (level === 4) ? 1500 : delay);
+        }
+
+        function startGame() {
+            const nameInput = document.getElementById('player-name').value.trim();
+            const usernameInput = document.getElementById('player-username').value.trim();
+            const messageBox = document.getElementById('message-0');
+            messageBox.classList.add('hidden');
+            if (!nameInput || !usernameInput) {
+                showMessage(0, "يرجى إدخال الاسم الكامل واسم المستخدم للمتابعة.", 'error');
+                return;
+            }
+            playerName = nameInput;
+            playerUsername = usernameInput;
+
+            totalTimeSpent = 0;
+            levelStartTime = 0;
+
+            goToLevel(1);
+        }
+
+        function resetGame() {
+            console.log("Resetting game to initial state...");
+            userScore = 0;
+            playerName = 'مجهول';
+            playerUsername = 'Guest';
+
+            totalTimeSpent = 0;
+            levelStartTime = 0;
+
+            document.getElementById('player-name').value = '';
+            document.getElementById('player-username').value = '';
+            updateScoreDisplay();
+
+            for (let i = 0; i <= 6; i++) {
+                document.getElementById(`message-${i}`)?.classList.add('hidden');
+            }
+
+            for (let i = 1; i <= 6; i++) {
+                const input = document.getElementById(`answer-${i}`);
+                const btn = document.querySelector(`.submit-btn[data-level="${i}"]`);
+                const btnSkip = document.querySelector(`.skip-btn[data-skip-level="${i}"]`);
+
+                if (input) { input.disabled = false; input.value = ''; }
+                if (btn) btn.disabled = false;
+                // زر التخطي موجود الآن للمستوى 4
+                if (btnSkip) btnSkip.disabled = false;
+            }
+
+            document.getElementById('treasure-question').style.display = 'block';
+            document.getElementById('treasure-reveal').style.display = 'none';
+
+
+            goToLevel(0);
+        }
+
+        // --- Scoreboard Functions ---
+
+        function sortAndRank(data) {
+            data.sort((a, b) => {
+                if (a.score !== b.score) {
+                    return b.score - a.score;
+                }
+                if (a.timeTaken !== null && b.timeTaken === null) return -1;
+                if (a.timeTaken === null && b.timeTaken !== null) return 1;
+                if (a.timeTaken !== null && b.timeTaken !== null) {
+                    return a.timeTaken - b.timeTaken;
+                }
+                return 0;
+            });
+
+            let currentRank = 1;
+            for (let i = 0; i < data.length; i++) {
+                if (i > 0 &&
+                    data[i].score === data[i - 1].score &&
+                    data[i].timeTaken === data[i - 1].timeTaken) {
+                    data[i].rank = data[i - 1].rank;
+                } else {
+                    currentRank = i + 1;
+                    data[i].rank = currentRank;
+                }
+            }
+            return data;
+        }
+
+        function renderScoreboard() {
+            const scoreboardBody = document.getElementById('scoreboard-body');
+            const scoreboardMessage = document.getElementById('scoreboard-message');
+            scoreboardBody.innerHTML = '';
+            scoreboardMessage.classList.add('hidden');
+
+            if (competitorsData.length === 0) {
+                scoreboardMessage.textContent = "لا توجد نتائج مسجلة بعد. ابدأ اللعبة وسجل أول نقطة!";
+                scoreboardMessage.classList.remove('hidden');
+                return;
+            }
+
+            competitorsData.forEach((competitor) => {
+                let rankStyle = 'text-gray-300';
+                let rankText = competitor.rank;
+                if (competitor.rank === 1) { rankStyle = 'text-yellow-400 text-xl font-extrabold'; rankText = '🥇'; }
+                else if (competitor.rank === 2) { rankStyle = 'text-gray-400 text-xl font-extrabold'; rankText = '🥈'; }
+                else if (competitor.rank === 3) { rankStyle = 'text-yellow-600 text-xl font-extrabold'; rankText = '🥉'; }
+
+                let timeDisplay = '';
+                if (competitor.timeTaken) {
+                    const minutes = Math.floor(competitor.timeTaken / 60);
+                    const seconds = Math.floor(competitor.timeTaken % 60);
+                    timeDisplay = ` - ${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                }
+
+                const row = document.createElement('div');
+                row.className = `sb-row grid grid-cols-12 gap-2 items-center py-3 text-base sm:text-lg rounded-lg px-2 my-1`;
+                row.innerHTML = `
+ 					<div class="col-span-2 text-center ${rankStyle} font-mono transform transition-transform duration-300 hover:scale-110">
+ 						${rankText}
+ 					</div>
+ 					<div class="col-span-6 font-semibold text-gray-200 pr-4 truncate">
+ 						${competitor.name}
+ 						<span class="text-xs text-gray-500 block">
+ 							UID: ${competitor.userId.substring(0, 8)}... 
+ 							<span class="text-accent/70 font-mono">${timeDisplay}</span>
+ 						</span>
+ 					</div>
+ 					<div class="col-span-4 text-left font-bold sb-score text-xl transition-colors duration-300">
+ 						${competitor.score.toLocaleString('en-US')} 
+ 					</div>
+ 					`;
+                scoreboardBody.appendChild(row);
+            });
+        }
+
+        function setupFirestoreListener() {
+            const scoreboardBody = document.getElementById('scoreboard-body');
+            const scoreboardMessage = document.getElementById('scoreboard-message');
+            if (!db) {
+                console.error("Firestore is not initialized.");
+                scoreboardMessage.textContent = "خطأ: لم يتم تهيئة قاعدة البيانات.";
+                scoreboardMessage.classList.remove('hidden');
+                return;
+            }
+            const scoresCollectionRef = collection(db, "artifacts", firebaseConfig.projectId, "public", "data", "cipher_scores");
+            const q = query(scoresCollectionRef);
+            scoreboardMessage.textContent = "جارٍ تحميل النتائج من Firestore...";
+            scoreboardMessage.classList.remove('hidden');
+            onSnapshot(q, (querySnapshot) => {
+                const fetchedScores = [];
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    if (doc.id) {
+                        fetchedScores.push({
+                            id: doc.id,
+                            name: data.name || "متسابق غير معروف",
+                            userId: data.userId || doc.id,
+                            score: data.score || 0,
+                            status: data.status || 'INCOMPLETE',
+                            timeTaken: data.timeTaken || null
+                        });
+                    }
+                });
+                competitorsData = sortAndRank(fetchedScores);
+                renderScoreboard();
+                console.log(`Scoreboard updated with ${competitorsData.length} entries.`);
+            }, (error) => {
+                console.error("Error listening to Firestore updates:", error);
+                scoreboardMessage.textContent = `خطأ في جلب البيانات: ${error.message}.`;
+                scoreboardMessage.classList.remove('hidden');
+                scoreboardBody.innerHTML = '';
+            });
+        }
+
+        // ----------------------------------------------------
+        // 6. APPLICATION START (DOM Event Listener)
+        // ----------------------------------------------------
+        document.addEventListener('DOMContentLoaded', async () => {
+            console.log("DOM Content Loaded. Initializing Firebase...");
+
+            await initializeFirebase();
+
+            console.log("Firebase init complete. Setting up game listeners.");
+
+            document.querySelector('#level-2 img').src = IMAGE_URLS.level2;
+            document.querySelector('#level-3 img').src = IMAGE_URLS.level3;
+            document.querySelector('#level-4 img').src = IMAGE_URLS.level4;
+            document.querySelector('#level-6 img').src = IMAGE_URLS.level6;
+
+
+            document.getElementById('start-game-btn').addEventListener('click', startGame);
+
+            const submitButtons = document.querySelectorAll('.submit-btn[data-level]');
+            submitButtons.forEach(button => {
+                const level = button.getAttribute('data-level');
+                if (level) {
+                    button.addEventListener('click', () => { checkAnswer(parseInt(level)); });
+                }
+            });
+
+            const skipButtons = document.querySelectorAll('.skip-btn[data-skip-level]');
+            skipButtons.forEach(button => {
+                const level = button.getAttribute('data-skip-level');
+                if (level) {
+                    button.addEventListener('click', () => { skipLevel(parseInt(level)); });
+                }
+            });
+
+            const inputFields = document.querySelectorAll('.input-group input[type="text"]');
+            inputFields.forEach(input => {
+                input.addEventListener('keypress', (event) => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        const levelStr = input.id.split('-')[1];
+                        if (levelStr) {
+                            const level = parseInt(levelStr);
+                            checkAnswer(level);
+                        }
+                    }
+                });
+            });
+
+            document.getElementById('player-name').addEventListener('keypress', (event) => {
+                if (event.key === 'Enter') { event.preventDefault(); startGame(); }
+            });
+            document.getElementById('player-username').addEventListener('keypress', (event) => {
+                if (event.key === 'Enter') { event.preventDefault(); startGame(); }
+            });
+
+            document.getElementById('show-scoreboard-btn-win').addEventListener('click', (e) => {
+                e.preventDefault();
+                showView('scoreboard');
+            });
+            document.getElementById('show-scoreboard-btn-timeup').addEventListener('click', (e) => {
+                e.preventDefault();
+                showView('scoreboard');
+            });
+            document.getElementById('back-to-game-btn').addEventListener('click', (e) => {
+                e.preventDefault();
+                showView('game');
+                resetGame();
+            });
+
+            showView('game');
+        });
+
+    </script>
+
+</body>
+
+</html>

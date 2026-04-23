@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IndabaX Word Search</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        'brand-orange': '#e66d15',
+                        'brand-green': '#7ac943',
+                    },
+                    fontFamily: {
+                        sans: ['Noto Kufi Arabic', 'sans-serif'],
+                        mono: ['Courier New', 'monospace'],
+                    },
+                    screens: {
+                        'xs': '375px', // نقطة توقف للهواتف الصغيرة جداً
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;700&display=swap');
+
+        /* منع السحب والتحديد للنص لضمان تجربة لعب سلسة */
+        body {
+            font-family: 'Noto Kufi Arabic', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: pan-y;
+            /* السماح بالتمرير العمودي فقط خارج الشبكة */
+            overscroll-behavior: none;
+        }
+
+        /* --- متغيرات الألوان --- */
+        :root {
+            --bg-body: #f3f4f6;
+            --bg-card: #ffffff;
+            --text-main: #1f2937;
+            --text-secondary: #4b5563;
+            --border-color: #000000;
+            --grid-bg: #000000;
+            --cell-bg: #ffffff;
+            --cell-text: #000000;
+            --cell-select: #ffeb3b;
+            --cell-found: #4ade80;
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --header-bg: #ffffff;
+        }
+
+        .dark {
+            --bg-body: #111827;
+            --bg-card: #1f2937;
+            --text-main: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --border-color: #4b5563;
+            --grid-bg: #374151;
+            --cell-bg: #111827;
+            --cell-text: #e5e7eb;
+            --cell-select: #b45309;
+            --cell-found: #065f46;
+            --shadow-color: rgba(0, 0, 0, 0.5);
+            --header-bg: #1a202c;
+        }
+
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-main);
+        }
+
+        header {
+            background-color: var(--header-bg);
+            border-bottom: 2px solid var(--border-color);
+        }
+
+        /* --- الشبكة المرنة (The Fix) --- */
+        .puzzle-container {
+            background-color: var(--bg-card);
+            padding: 10px;
+            /* تقليل الهوامش للموبايل */
+            border: 2px solid var(--border-color);
+            box-shadow: 4px 4px 0px var(--shadow-color);
+            border-radius: 8px;
+            width: 100%;
+            max-width: 600px;
+            /* أقصى عرض للكمبيوتر */
+            margin: 0 auto;
+            touch-action: none;
+            /* منع تمرير الصفحة أثناء اللعب داخل الشبكة */
+        }
+
+        .word-search-grid {
+            display: grid;
+            gap: 1px;
+            /* فواصل صغيرة */
+            width: 100%;
+            /* تملأ الحاوية */
+            aspect-ratio: 1;
+            /* تبقى مربعة دائماً */
+            background-color: var(--grid-bg);
+            border: 1px solid var(--border-color);
+            direction: ltr;
+        }
+
+        .letter-cell {
+            background-color: var(--cell-bg);
+            color: var(--cell-text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            text-transform: uppercase;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            /* حجم خط متجاوب */
+            font-size: clamp(12px, 4vw, 24px);
+            line-height: 1;
+        }
+
+        .letter-cell.selecting {
+            background-color: var(--cell-select);
+            color: var(--text-main);
+        }
+
+        .letter-cell.found {
+            background-color: var(--cell-found);
+            color: var(--text-main);
+        }
+
+        /* --- قائمة الكلمات --- */
+        .words-list-container {
+            background-color: var(--bg-card);
+            border: 2px solid var(--border-color);
+            box-shadow: 4px 4px 0px var(--shadow-color);
+            border-radius: 8px;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        .word-item {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            padding: 4px 8px;
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        .dark .word-item {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .word-item.found {
+            text-decoration: line-through;
+            opacity: 0.5;
+            background-color: var(--cell-found);
+            color: var(--text-main);
+        }
+
+        /* Modal */
+        .modal-content {
+            background: var(--bg-card);
+            border: 4px solid var(--border-color);
+            color: var(--text-main);
+            animation: popIn 0.4s ease-out forwards;
+        }
+
+        @keyframes popIn {
+            0% {
+                transform: scale(0.8);
+                opacity: 0;
+            }
+
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+
+<body class="min-h-screen flex flex-col">
+
+    <header class="p-3 z-20 sticky top-0">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl md:text-3xl font-black tracking-tight flex items-center">
+                <i class="fas fa-search mr-2 text-brand-orange"></i>
+                WORD SEARCH
+            </h1>
+            <div class="flex items-center gap-2">
+                <!-- Theme Toggle -->
+                <button id="theme-toggle"
+                    class="p-2 rounded-full border border-gray-400 dark:border-gray-600 bg-white dark:bg-gray-800 text-black dark:text-yellow-400">
+                    <i id="theme-icon" class="fas fa-moon"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow container mx-auto p-2 flex flex-col gap-6 items-center justify-start pt-4">
+
+        <!-- Loading -->
+        <div id="loading-state" class="w-full text-center py-20">
+            <div
+                class="inline-block animate-spin rounded-full h-10 w-10 border-4 border-brand-orange border-t-transparent mb-4">
+            </div>
+            <p class="text-lg font-bold opacity-70">جاري التحميل...</p>
+        </div>
+
+        <!-- No Puzzle -->
+        <div id="no-puzzle-state"
+            class="hidden w-full text-center py-10 bg-white dark:bg-gray-800 border-2 border-gray-400 p-6 rounded-lg max-w-md mx-auto">
+            <i class="fas fa-puzzle-piece text-4xl text-gray-400 mb-4"></i>
+            <h2 class="text-xl font-bold mb-2">لا يوجد تحدي</h2>
+            <p class="text-sm opacity-70">انتظر التفعيل من الأدمن</p>
+        </div>
+
+        <!-- Game Area -->
+        <div id="game-area" class="hidden w-full flex flex-col gap-6 items-center">
+
+            <!-- اللغز النشط -->
+            <div class="w-full text-center">
+                <span class="inline-block bg-brand-orange text-white text-xs font-bold px-3 py-1 rounded-full mb-2">تحدي
+                    اليوم</span>
+                <h2 id="puzzle-title" class="text-xl font-bold">...</h2>
+            </div>
+
+            <!-- Grid Section -->
+            <div class="w-full flex justify-center">
+                <div class="puzzle-container" id="board-wrapper">
+                    <div id="grid-container" class="word-search-grid">
+                        <!-- Grid -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Words List Section -->
+            <div class="words-list-container p-4 flex flex-col">
+                <h3
+                    class="text-sm font-bold mb-3 border-b border-gray-300 dark:border-gray-600 pb-2 flex justify-between">
+                    <span>الكلمات المطلوبة</span>
+                    <span class="bg-brand-orange text-white px-2 rounded-full text-xs flex items-center"
+                        id="found-count">0/0</span>
+                </h3>
+
+                <!-- شبكة الكلمات متجاوبة: 2 أعمدة للموبايل، 3 للتابلت -->
+                <div id="words-list"
+                    class="grid grid-cols-3 md:grid-cols-2 lg:grid-cols-1 gap-2 max-h-[150px] overflow-y-auto">
+                    <!-- List -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Success Modal -->
+        <div id="success-modal"
+            class="fixed inset-0 bg-black bg-opacity-80 z-50 hidden flex items-center justify-center backdrop-blur-sm p-4">
+            <div class="modal-content p-6 rounded-xl max-w-sm w-full text-center relative">
+                <i class="fas fa-trophy text-5xl text-yellow-400 mb-4 block"></i>
+                <h2 class="text-3xl font-black text-brand-orange mb-2">مبروك!</h2>
+                <p class="text-sm mb-6 opacity-80">أتممت التحدي بنجاح!</p>
+                <div
+                    class="bg-gray-100 dark:bg-gray-800 p-3 rounded-lg mb-6 border border-gray-300 dark:border-gray-600">
+                    <p class="text-xs font-bold opacity-60 mb-1">الزمن</p>
+                    <p id="final-time" class="text-3xl font-mono font-bold">00:00</p>
+                </div>
+                <button onclick="location.reload()"
+                    class="bg-brand-orange text-white px-6 py-3 rounded-lg font-bold w-full shadow-lg hover:opacity-90">
+                    العب مجدداً
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Admin Link -->
+    <a href="admin_dashboard.html"
+        class="fixed bottom-4 left-4 text-gray-400 hover:text-brand-orange transition-all duration-300 opacity-20 hover:opacity-100 z-50 p-3 bg-gray-200 dark:bg-gray-800 rounded-full shadow-lg">
+        <i class="fas fa-key text-lg"></i>
+    </a>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = JSON.parse(localStorage.getItem('firebase_config_cache')) || {
+            apiKey: "AIzaSyD7jVdkWEAHohiYqIMRTtjBJdvbjXWmQxE",
+            authDomain: "searching-words-2025.firebaseapp.com",
+            projectId: "searching-words-2025",
+            storageBucket: "searching-words-2025.firebasestorage.app",
+            messagingSenderId: "481357093616",
+            appId: "1:481357093616:web:266a4463c1f29178698035",
+            measurementId: "G-68YP8Z4Y7F"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        const appId = firebaseConfig.appId;
+
+        // --- Theme Logic ---
+        const htmlEl = document.documentElement;
+        const themeBtn = document.getElementById('theme-toggle');
+        const themeIcon = document.getElementById('theme-icon');
+
+        function applyTheme(isDark) {
+            if (isDark) {
+                htmlEl.classList.add('dark');
+                themeIcon.className = 'fas fa-sun text-yellow-400';
+                localStorage.setItem('theme', 'dark');
+            } else {
+                htmlEl.classList.remove('dark');
+                themeIcon.className = 'fas fa-moon text-blue-500';
+                localStorage.setItem('theme', 'light');
+            }
+        }
+
+        const storedTheme = localStorage.getItem('theme');
+        if (storedTheme === 'dark' || (!storedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            applyTheme(true);
+        } else {
+            applyTheme(false);
+        }
+
+        themeBtn.addEventListener('click', () => {
+            applyTheme(!htmlEl.classList.contains('dark'));
+        });
+
+        // --- Game Logic ---
+        const GRID_SIZE = 12; // تقليل الحجم قليلاً للموبايل لضمان الوضوح
+        let grid = [];
+        let words = [];
+        let isSelecting = false;
+        let startCell = null;
+        let selectedCells = [];
+        let startTime = null;
+
+        const gridContainer = document.getElementById('grid-container');
+        const wordsListContainer = document.getElementById('words-list');
+        const loadingState = document.getElementById('loading-state');
+        const gameArea = document.getElementById('game-area');
+        const puzzleTitle = document.getElementById('puzzle-title');
+
+        async function init() {
+            try {
+                await signInAnonymously(auth);
+                listenForActivePuzzle();
+            } catch (error) {
+                console.error("Auth error", error);
+                loadingState.innerHTML = `<p class="text-red-500 font-bold">خطأ في الاتصال</p>`;
+            }
+        }
+
+        function listenForActivePuzzle() {
+            const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'crosswords_config', 'status');
+            onSnapshot(configDocRef, (snap) => {
+                if (snap.exists() && snap.data().active_puzzle_id && snap.data().active_puzzle_id !== 'none') {
+                    fetchPuzzleData(snap.data().active_puzzle_id);
+                } else {
+                    showNoPuzzle();
+                }
+            });
+        }
+
+        async function fetchPuzzleData(puzzleId) {
+            const puzzleRef = doc(db, 'artifacts', appId, 'public', 'data', 'wordsearch_puzzles', `puzzle_${puzzleId}`);
+            const snap = await getDoc(puzzleRef);
+
+            if (snap.exists()) {
+                const data = snap.data();
+                const wordList = data.words.map(w => w.answer.toUpperCase());
+                startGame(data.title, wordList);
+            } else {
+                showNoPuzzle();
+            }
+        }
+
+        function showNoPuzzle() {
+            loadingState.classList.add('hidden');
+            gameArea.classList.add('hidden');
+            document.getElementById('no-puzzle-state').classList.remove('hidden');
+        }
+
+        function startGame(title, wordList) {
+            puzzleTitle.textContent = title;
+            loadingState.classList.add('hidden');
+            document.getElementById('no-puzzle-state').classList.add('hidden');
+            gameArea.classList.remove('hidden');
+
+            words = wordList.map(w => ({ word: w, found: false }));
+            generateGrid(wordList);
+            renderGrid();
+            renderWordList();
+            startTime = new Date();
+            updateCounts();
+        }
+
+        function generateGrid(wordList) {
+            grid = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(''));
+            // تقليل الاتجاهات المعقدة للموبايل (اختياري، هنا تركتها كاملة)
+            const directions = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }, { x: 1, y: -1 }];
+
+            wordList.forEach(word => {
+                let placed = false;
+                let attempts = 0;
+                while (!placed && attempts < 100) {
+                    const dir = directions[Math.floor(Math.random() * directions.length)];
+                    const startX = Math.floor(Math.random() * GRID_SIZE);
+                    const startY = Math.floor(Math.random() * GRID_SIZE);
+                    if (canPlaceWord(word, startX, startY, dir)) {
+                        placeWord(word, startX, startY, dir);
+                        placed = true;
+                    }
+                    attempts++;
+                }
+            });
+
+            const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    if (grid[y][x] === '') {
+                        grid[y][x] = chars.charAt(Math.floor(Math.random() * chars.length));
+                    }
+                }
+            }
+        }
+
+        function canPlaceWord(word, x, y, dir) {
+            if (x + dir.x * (word.length - 1) >= GRID_SIZE || x + dir.x * (word.length - 1) < 0) return false;
+            if (y + dir.y * (word.length - 1) >= GRID_SIZE || y + dir.y * (word.length - 1) < 0) return false;
+            for (let i = 0; i < word.length; i++) {
+                const charAtGrid = grid[y + dir.y * i][x + dir.x * i];
+                if (charAtGrid !== '' && charAtGrid !== word[i]) return false;
+            }
+            return true;
+        }
+
+        function placeWord(word, x, y, dir) {
+            for (let i = 0; i < word.length; i++) {
+                grid[y + dir.y * i][x + dir.x * i] = word[i];
+            }
+        }
+
+        function renderGrid() {
+            gridContainer.innerHTML = '';
+            // استخدام تكرار الأعمدة بالنسبة المئوية أو fr لضمان الملء
+            gridContainer.style.gridTemplateColumns = `repeat(${GRID_SIZE}, 1fr)`;
+
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'letter-cell';
+                    cell.textContent = grid[y][x];
+                    cell.dataset.x = x;
+                    cell.dataset.y = y;
+
+                    // Touch & Mouse Listeners
+                    const handleStart = (e) => { e.preventDefault(); startSelection(x, y); };
+                    const handleEnter = (e) => { updateSelection(x, y); };
+
+                    cell.addEventListener('mousedown', handleStart);
+                    cell.addEventListener('mouseenter', handleEnter);
+                    cell.addEventListener('touchstart', handleStart, { passive: false });
+
+                    gridContainer.appendChild(cell);
+                }
+            }
+
+            // Global listeners specifically for touch drag over elements
+            const handleTouchMove = (e) => {
+                const touch = e.touches[0];
+                const target = document.elementFromPoint(touch.clientX, touch.clientY);
+                if (target && target.classList.contains('letter-cell')) {
+                    const x = parseInt(target.dataset.x);
+                    const y = parseInt(target.dataset.y);
+                    updateSelection(x, y);
+                }
+            };
+
+            gridContainer.addEventListener('touchmove', handleTouchMove, { passive: false });
+            window.addEventListener('mouseup', endSelection);
+            window.addEventListener('touchend', endSelection);
+        }
+
+        function renderWordList() {
+            wordsListContainer.innerHTML = '';
+            words.forEach(w => {
+                const div = document.createElement('div');
+                div.className = `word-item ${w.found ? 'found' : ''}`;
+                div.innerHTML = `<span class="font-mono tracking-wider">${w.word}</span> ${w.found ? '<i class="fas fa-check text-green-500"></i>' : ''}`;
+                wordsListContainer.appendChild(div);
+            });
+        }
+
+        function startSelection(x, y) {
+            isSelecting = true;
+            startCell = { x, y };
+            highlightCells([startCell]);
+        }
+
+        function updateSelection(x, y) {
+            if (!isSelecting) return;
+            const line = getLine(startCell.x, startCell.y, x, y);
+            if (line) {
+                selectedCells = line;
+                highlightCells(selectedCells);
+            }
+        }
+
+        function endSelection() {
+            if (!isSelecting) return;
+            isSelecting = false;
+            const selectedWord = selectedCells.map(c => grid[c.y][c.x]).join('');
+            checkWord(selectedWord);
+            document.querySelectorAll('.letter-cell').forEach(c => c.classList.remove('selecting'));
+            selectedCells = [];
+        }
+
+        function getLine(x0, y0, x1, y1) {
+            const dx = x1 - x0;
+            const dy = y1 - y0;
+            const steps = Math.max(Math.abs(dx), Math.abs(dy));
+            if (dx !== 0 && dy !== 0 && Math.abs(dx) !== Math.abs(dy)) return null;
+            const line = [];
+            const xInc = dx / steps;
+            const yInc = dy / steps;
+            for (let i = 0; i <= steps; i++) {
+                line.push({ x: x0 + i * xInc, y: y0 + i * yInc });
+            }
+            return line;
+        }
+
+        function highlightCells(cells) {
+            document.querySelectorAll('.letter-cell').forEach(c => c.classList.remove('selecting'));
+            cells.forEach(c => {
+                const cell = document.querySelector(`.letter-cell[data-x="${c.x}"][data-y="${c.y}"]`);
+                if (cell) cell.classList.add('selecting');
+            });
+        }
+
+        function checkWord(wordString) {
+            const reverseString = wordString.split('').reverse().join('');
+            const target = words.find(w => !w.found && (w.word === wordString || w.word === reverseString));
+            if (target) {
+                target.found = true;
+                selectedCells.forEach(c => {
+                    const cell = document.querySelector(`.letter-cell[data-x="${c.x}"][data-y="${c.y}"]`);
+                    cell.classList.add('found');
+                });
+                renderWordList();
+                updateCounts();
+                checkWin();
+            }
+        }
+
+        function updateCounts() {
+            const found = words.filter(w => w.found).length;
+            document.getElementById('found-count').textContent = `${found}/${words.length}`;
+        }
+
+        function checkWin() {
+            if (words.every(w => w.found)) {
+                const now = new Date();
+                const timeDiff = Math.floor((now - startTime) / 1000);
+                const minutes = Math.floor(timeDiff / 60).toString().padStart(2, '0');
+                const seconds = (timeDiff % 60).toString().padStart(2, '0');
+                document.getElementById('final-time').textContent = `${minutes}:${seconds}`;
+                document.getElementById('success-modal').classList.remove('hidden');
+
+                const duration = 3000;
+                const end = Date.now() + duration;
+                (function frame() {
+                    confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#000', '#e66d15'] });
+                    confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#000', '#e66d15'] });
+                    if (Date.now() < end) requestAnimationFrame(frame);
+                }());
+            }
+        }
+
+        init();
+    </script>
+</body>
+
+</html>

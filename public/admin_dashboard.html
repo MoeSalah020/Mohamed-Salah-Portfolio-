@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crossword Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Noto Kufi Arabic', sans-serif;
+            background: #1a202c;
+            color: #fff;
+        }
+
+        .preview-grid {
+            display: grid;
+            background: #000;
+            gap: 1px;
+            border: 2px solid #666;
+            width: fit-content;
+            margin: 10px auto;
+        }
+
+        .preview-cell {
+            width: 30px;
+            height: 30px;
+            background: #fff;
+            color: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .preview-cell.empty {
+            background: #333;
+            color: transparent;
+        }
+    </style>
+</head>
+
+<body class="p-6">
+
+    <!-- Login Overlay -->
+    <div id="login-overlay" class="fixed inset-0 bg-gray-900 z-50 flex items-center justify-center">
+        <div class="bg-gray-800 p-8 rounded-lg shadow-xl text-center border border-gray-700">
+            <h2 class="text-2xl font-bold mb-4 text-orange-500">دخول المشرفين</h2>
+            <p class="text-gray-400 text-sm mb-4">مشروع: crosswords-f9aa8</p>
+            <input type="password" id="password-input"
+                class="w-full p-2 rounded bg-gray-700 border border-gray-600 mb-4 text-white" placeholder="كلمة المرور">
+            <button onclick="checkPassword()"
+                class="bg-orange-600 text-white px-6 py-2 rounded font-bold w-full hover:bg-orange-700">دخول</button>
+            <p id="login-error" class="text-red-500 mt-2 hidden">كلمة المرور خاطئة</p>
+        </div>
+    </div>
+
+    <!-- Dashboard Content -->
+    <div id="dashboard-content" class="hidden container mx-auto">
+        <header class="flex justify-between items-center mb-8 border-b border-gray-700 pb-4">
+            <h1 class="text-3xl font-bold text-orange-500">لوحة تحكم الكلمات المتقاطعة</h1>
+            <div class="bg-gray-800 px-4 py-2 rounded">
+                <span class="text-gray-400">الحالة:</span>
+                <span id="active-puzzle-badge" class="font-bold text-green-400">جاري التحميل...</span>
+            </div>
+        </header>
+
+        <!-- 1. Manage Active Puzzle -->
+        <div class="bg-gray-800 p-6 rounded-lg border border-gray-700 mb-8">
+            <h2 class="text-xl font-bold mb-4 text-purple-400"><i class="fas fa-play-circle ml-2"></i> تفعيل لغز</h2>
+            <div class="flex gap-4 flex-col sm:flex-row">
+                <select id="puzzle-selector"
+                    class="flex-grow p-3 rounded bg-gray-700 border border-gray-600 text-white">
+                    <option value="none">-- إخفاء اللعبة (لا يوجد لغز) --</option>
+                </select>
+                <button onclick="setActivePuzzle()"
+                    class="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 font-bold whitespace-nowrap">
+                    تحديث اللغز النشط
+                </button>
+            </div>
+            <div id="status-msg" class="mt-2 text-green-400 text-sm hidden"></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+            <!-- 2. Visual Puzzle Builder (Left Side - Inputs) -->
+            <div class="lg:col-span-7 bg-gray-800 p-6 rounded-lg border border-gray-700">
+                <h2 class="text-xl font-bold mb-4 text-blue-400"><i class="fas fa-magic ml-2"></i> منشئ الألغاز السهل
+                </h2>
+
+                <div class="grid grid-cols-2 gap-4 mb-4 border-b border-gray-700 pb-4">
+                    <div>
+                        <label class="block text-gray-400 text-xs mb-1">معرف اللغز (ID - إنجليزي):</label>
+                        <input type="text" id="builder-id"
+                            class="w-full p-2 rounded bg-gray-900 border border-gray-600 text-sm"
+                            placeholder="مثال: day_1">
+                    </div>
+                    <div>
+                        <label class="block text-gray-400 text-xs mb-1">عنوان اللغز:</label>
+                        <input type="text" id="builder-title"
+                            class="w-full p-2 rounded bg-gray-900 border border-gray-600 text-sm"
+                            placeholder="مثال: اليوم الأول">
+                    </div>
+                    <div>
+                        <label class="block text-gray-400 text-xs mb-1">عدد الصفوف (Rows):</label>
+                        <input type="number" id="builder-rows" value="10" min="5" max="15"
+                            class="w-full p-2 rounded bg-gray-900 border border-gray-600 text-sm"
+                            onchange="updatePreviewGrid()">
+                    </div>
+                    <div>
+                        <label class="block text-gray-400 text-xs mb-1">عدد الأعمدة (Cols):</label>
+                        <input type="number" id="builder-cols" value="10" min="5" max="15"
+                            class="w-full p-2 rounded bg-gray-900 border border-gray-600 text-sm"
+                            onchange="updatePreviewGrid()">
+                    </div>
+                </div>
+
+                <div class="bg-gray-700 p-4 rounded mb-4">
+                    <h3 class="font-bold text-orange-400 mb-2 text-sm">إضافة كلمة جديدة</h3>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">
+                        <div class="col-span-2">
+                            <input type="text" id="word-answer"
+                                class="w-full p-2 rounded bg-gray-900 border border-gray-500 text-sm"
+                                placeholder="الجواب (EN)" style="direction: ltr;">
+                        </div>
+                        <div class="col-span-2">
+                            <input type="text" id="word-clue"
+                                class="w-full p-2 rounded bg-gray-900 border border-gray-500 text-sm"
+                                placeholder="التلميح / السؤال">
+                        </div>
+                        <div>
+                            <input type="number" id="word-row"
+                                class="w-full p-2 rounded bg-gray-900 border border-gray-500 text-sm"
+                                placeholder="رقم الصف (0-9)">
+                        </div>
+                        <div>
+                            <input type="number" id="word-col"
+                                class="w-full p-2 rounded bg-gray-900 border border-gray-500 text-sm"
+                                placeholder="رقم العمود (0-9)">
+                        </div>
+                        <div class="col-span-2">
+                            <select id="word-dir" class="w-full p-2 rounded bg-gray-900 border border-gray-500 text-sm">
+                                <option value="across">أفقي (Across)</option>
+                                <option value="down">رأسي (Down)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button onclick="addWordToBuilder()"
+                        class="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold py-2 rounded">
+                        <i class="fas fa-plus"></i> إضافة للشبكة
+                    </button>
+                </div>
+
+                <div class="mb-4">
+                    <h3 class="font-bold text-gray-400 mb-2 text-sm">الكلمات المضافة:</h3>
+                    <div id="builder-words-list"
+                        class="space-y-1 max-h-40 overflow-y-auto bg-gray-900 p-2 rounded text-xs">
+                        <p class="text-gray-500 text-center py-2">لم تتم إضافة أي كلمات بعد.</p>
+                    </div>
+                </div>
+
+                <button onclick="saveBuilderPuzzle()"
+                    class="bg-orange-600 text-white px-6 py-3 rounded hover:bg-orange-700 w-full font-bold text-lg shadow-lg">
+                    <i class="fas fa-save"></i> حفظ اللغز في قاعدة البيانات
+                </button>
+                <div id="save-msg" class="mt-2 text-center text-sm font-bold"></div>
+            </div>
+
+            <!-- 3. Preview Grid (Right Side) -->
+            <div class="lg:col-span-5 bg-gray-800 p-6 rounded-lg border border-gray-700 flex flex-col items-center">
+                <h2 class="text-xl font-bold mb-4 text-green-400">معاينة الشبكة</h2>
+                <div id="preview-container" class="overflow-auto max-w-full"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        //  إعدادات Firebase الخاصة بمشروعك
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyB4SMLgd5tvTL1lyle0XQdKaVko298Qkzk",
+            authDomain: "crosswords-f9aa8.firebaseapp.com",
+            projectId: "crosswords-f9aa8",
+            storageBucket: "crosswords-f9aa8.firebasestorage.app",
+            messagingSenderId: "388206432080",
+            appId: "1:388206432080:web:fce626fbdf01bb035a2655",
+            measurementId: "G-GJ7HHYSJEC"
+        };
+        // ==========================================
+
+        // حفظ الإعدادات في المتصفح ليستخدمها ملف اللعبة تلقائياً
+        localStorage.setItem('firebase_config_cache', JSON.stringify(firebaseConfig));
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // استخدام appId الخاص بك من الإعدادات
+        const appId = firebaseConfig.appId;
+
+        let builderWords = [];
+
+        window.checkPassword = async () => {
+            const pass = document.getElementById('password-input').value;
+            // كلمة مرور الدخول (يمكنك تغييرها)
+            if (pass === "indabax2025") {
+                try {
+                    // تسجيل دخول مجهول للوصول لقاعدة البيانات
+                    await signInAnonymously(auth);
+                    document.getElementById('login-overlay').classList.add('hidden');
+                    document.getElementById('dashboard-content').classList.remove('hidden');
+                    initDashboard();
+                } catch (e) {
+                    alert("خطأ في الاتصال بـ Firebase: " + e.message);
+                    console.error(e);
+                }
+            } else {
+                document.getElementById('login-error').classList.remove('hidden');
+            }
+        };
+
+        async function initDashboard() {
+            loadPuzzlesList();
+            listenToActiveStatus();
+            updatePreviewGrid();
+        }
+
+        window.addWordToBuilder = () => {
+            const answer = document.getElementById('word-answer').value.toUpperCase().trim();
+            const clue = document.getElementById('word-clue').value.trim();
+            const row = parseInt(document.getElementById('word-row').value);
+            const col = parseInt(document.getElementById('word-col').value);
+            const dir = document.getElementById('word-dir').value;
+
+            if (!answer || !clue || isNaN(row) || isNaN(col)) {
+                showMessage("يرجى ملء جميع الحقول", "text-red-500");
+                return;
+            }
+
+            builderWords.push({
+                number: builderWords.length + 1,
+                direction: dir,
+                x: col,
+                y: row,
+                answer: answer,
+                clue: clue
+            });
+
+            document.getElementById('word-answer').value = '';
+            document.getElementById('word-clue').value = '';
+
+            renderBuilderList();
+            updatePreviewGrid();
+        };
+
+        window.removeWord = (index) => {
+            builderWords.splice(index, 1);
+            builderWords.forEach((w, i) => w.number = i + 1);
+            renderBuilderList();
+            updatePreviewGrid();
+        };
+
+        function renderBuilderList() {
+            const list = document.getElementById('builder-words-list');
+            list.innerHTML = '';
+            if (builderWords.length === 0) {
+                list.innerHTML = '<p class="text-gray-500 text-center py-2">لم تتم إضافة أي كلمات بعد.</p>';
+                return;
+            }
+            builderWords.forEach((word, idx) => {
+                const item = document.createElement('div');
+                item.className = "flex justify-between items-center bg-gray-800 p-2 rounded border border-gray-600";
+                item.innerHTML = `<div><span class="font-bold text-orange-400">#${word.number}</span> <span class="text-white font-mono ml-2">${word.answer}</span> <span class="text-gray-400 text-xs ml-2">(${word.direction}, R:${word.y}, C:${word.x})</span></div><button onclick="removeWord(${idx})" class="text-red-500 hover:text-red-400"><i class="fas fa-trash"></i></button>`;
+                list.appendChild(item);
+            });
+        }
+
+        window.updatePreviewGrid = () => {
+            const rows = parseInt(document.getElementById('builder-rows').value) || 10;
+            const cols = parseInt(document.getElementById('builder-cols').value) || 10;
+            const container = document.getElementById('preview-container');
+            container.innerHTML = `<div class="preview-grid" style="grid-template-columns: repeat(${cols}, 30px); grid-template-rows: repeat(${rows}, 30px);"></div>`;
+            const gridEl = container.querySelector('.preview-grid');
+            let gridState = Array(rows).fill().map(() => Array(cols).fill(null));
+
+            builderWords.forEach(word => {
+                const chars = word.answer.split('');
+                chars.forEach((char, i) => {
+                    let r = word.y + (word.direction === 'down' ? i : 0);
+                    let c = word.x + (word.direction === 'across' ? i : 0);
+                    if (r < rows && c < cols) gridState[r][c] = char;
+                });
+            });
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const cell = document.createElement('div');
+                    const char = gridState[r][c];
+                    cell.className = char ? "preview-cell" : "preview-cell empty";
+                    cell.textContent = char || "";
+                    gridEl.appendChild(cell);
+                }
+            }
+        };
+
+        window.saveBuilderPuzzle = async () => {
+            const id = document.getElementById('builder-id').value.trim();
+            const title = document.getElementById('builder-title').value.trim();
+            const rows = parseInt(document.getElementById('builder-rows').value);
+            const cols = parseInt(document.getElementById('builder-cols').value);
+
+            if (!id || !title || builderWords.length === 0) {
+                showMessage("يرجى إكمال البيانات وإضافة كلمات.", "text-red-500");
+                return;
+            }
+
+            const puzzleData = { title, rows, cols, words: builderWords };
+
+            try {
+                // الحفظ في المسار الصحيح: artifacts/{appId}/public/data/crosswords_puzzles/{docId}
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'crosswords_puzzles', `crossword_${id}`), puzzleData);
+
+                // تحديث قائمة الألغاز
+                const metaRef = doc(db, 'artifacts', appId, 'public', 'data', 'crosswords_config', 'meta');
+                const metaSnap = await getDoc(metaRef);
+                let ids = metaSnap.exists() ? (metaSnap.data().ids || []) : [];
+
+                if (!ids.includes(id)) {
+                    ids.push(id);
+                    await setDoc(metaRef, { ids: ids }, { merge: true });
+                }
+
+                showMessage("تم الحفظ بنجاح!", "text-green-500");
+                loadPuzzlesList();
+
+            } catch (e) {
+                console.error(e);
+                showMessage(`خطأ في الحفظ: ${e.message}`, "text-red-500");
+            }
+        };
+
+        function showMessage(text, colorClass) {
+            const msg = document.getElementById('save-msg');
+            msg.textContent = text;
+            msg.className = `mt-2 text-center text-sm font-bold ${colorClass}`;
+            setTimeout(() => msg.textContent = '', 5000);
+        }
+
+        async function loadPuzzlesList() {
+            const selector = document.getElementById('puzzle-selector');
+            const metaRef = doc(db, 'artifacts', appId, 'public', 'data', 'crosswords_config', 'meta');
+            try {
+                const metaSnap = await getDoc(metaRef);
+                selector.innerHTML = '<option value="none">-- إخفاء اللعبة (لا يوجد لغز) --</option>';
+
+                if (metaSnap.exists()) {
+                    const ids = metaSnap.data().ids || [];
+                    ids.forEach(id => {
+                        const option = document.createElement('option');
+                        option.value = id;
+                        option.textContent = id;
+                        selector.appendChild(option);
+                    });
+                }
+            } catch (e) {
+                console.log("No puzzles yet or permission error");
+            }
+        }
+
+        window.setActivePuzzle = async () => {
+            const selected = document.getElementById('puzzle-selector').value;
+            const statusRef = doc(db, 'artifacts', appId, 'public', 'data', 'crosswords_config', 'status');
+
+            try {
+                await setDoc(statusRef, { active_puzzle_id: selected });
+                const msg = document.getElementById('status-msg');
+                msg.textContent = "تم تحديث الحالة بنجاح: " + selected;
+                msg.classList.remove('hidden');
+                setTimeout(() => msg.classList.add('hidden'), 3000);
+            } catch (e) {
+                alert("خطأ في التحديث: " + e.message);
+            }
+        };
+
+        function listenToActiveStatus() {
+            const statusRef = doc(db, 'artifacts', appId, 'public', 'data', 'crosswords_config', 'status');
+            onSnapshot(statusRef, (snap) => {
+                if (snap.exists()) {
+                    const active = snap.data().active_puzzle_id;
+                    document.getElementById('active-puzzle-badge').textContent = active === 'none' ? 'متوقف (None)' : active;
+                    document.getElementById('puzzle-selector').value = active || 'none';
+                }
+            });
+        }
+    </script>
+</body>
+
+</html>
